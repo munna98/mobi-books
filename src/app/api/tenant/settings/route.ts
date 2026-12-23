@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
-import { getTenantConfig } from "@/lib/tenant";
+import { getCachedTenantConfig } from "@/lib/cached-queries";
 
 export async function GET() {
   const { session, error } = await requireTenantSession();
   if (error) return error;
 
-  const config = await getTenantConfig(session.tenantId);
+  const config = await getCachedTenantConfig(session.tenantId);
   return NextResponse.json({ tenant: config });
 }
 
@@ -41,6 +42,7 @@ export async function PATCH(req: NextRequest) {
         isActive: true,
       },
     });
+    revalidateTag(`tenant-config:${session.tenantId}`, { expire: 0 });
     return NextResponse.json({ tenant: updated });
   } catch (err) {
     return NextResponse.json(

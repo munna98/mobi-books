@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
 import { rupeesToPaise } from "@/lib/money";
@@ -75,6 +76,7 @@ export async function PATCH(
       },
       include: { taxSlab: true },
     });
+    revalidateTag(`items:${session.tenantId}`, { expire: 0 });
     return jsonOk({ item });
   } catch (err) {
     return jsonError(
@@ -133,6 +135,7 @@ export async function DELETE(
         where: { id },
         data: { isActive: false },
       });
+      revalidateTag(`items:${session.tenantId}`, { expire: 0 });
       return jsonOk({
         deleted: true,
         archived: true,
@@ -141,6 +144,7 @@ export async function DELETE(
     }
 
     await prisma.itemMaster.delete({ where: { id } });
+    revalidateTag(`items:${session.tenantId}`, { expire: 0 });
     return jsonOk({
       deleted: true,
       archived: false,

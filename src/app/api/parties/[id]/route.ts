@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { revalidateTag } from "next/cache";
 import { PartyType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
@@ -118,6 +119,7 @@ export async function PATCH(
       include: { account: true },
     });
 
+    revalidateTag(`parties:${session.tenantId}`, { expire: 0 });
     return jsonOk({ party });
   } catch (err) {
     return jsonError(
@@ -167,6 +169,7 @@ export async function DELETE(
         where: { id },
         data: { isActive: false },
       });
+      revalidateTag(`parties:${session.tenantId}`, { expire: 0 });
       return jsonOk({
         deleted: true,
         archived: true,
@@ -175,6 +178,7 @@ export async function DELETE(
     }
 
     await prisma.party.delete({ where: { id } });
+    revalidateTag(`parties:${session.tenantId}`, { expire: 0 });
     return jsonOk({
       deleted: true,
       archived: false,

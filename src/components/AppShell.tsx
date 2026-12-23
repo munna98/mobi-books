@@ -189,7 +189,19 @@ const TOP_DROPDOWNS: TopDropdownConfig[] = [
 
 const DEFAULT_COLLAPSED_GROUPS = new Set(["Reports", "Returns & Books"]);
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export interface AppShellUser {
+  name: string;
+  role: Role;
+  tenantName?: string | null;
+}
+
+export function AppShell({
+  children,
+  initialUser,
+}: {
+  children: React.ReactNode;
+  initialUser?: AppShellUser | null;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -200,11 +212,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const setOpenMenu = (id: string | null) =>
     setMenuState(id ? { id, pathname } : null);
   const desktopNavRef = useRef<HTMLDivElement>(null);
-  const [user, setUser] = useState<{
-    name: string;
-    role: Role;
-    tenantName?: string | null;
-  } | null>(null);
+  const [fetchedUser, setFetchedUser] = useState<AppShellUser | null>(null);
+  const [logoutForInitial, setLogoutForInitial] = useState<AppShellUser | null | undefined>(undefined);
+  const user =
+    logoutForInitial !== undefined && logoutForInitial === initialUser
+      ? null
+      : initialUser !== undefined
+        ? initialUser
+        : fetchedUser;
   const { canInstall, triggerInstall } = usePwaInstall();
 
   const filterByRole = (items: NavItem[]) =>
@@ -244,17 +259,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname]);
 
   useEffect(() => {
+    if (initialUser !== undefined) return;
     fetch("/api/auth/me")
       .then((r) => r.json())
       .then((d) => {
-        setUser(d.user ?? null);
+        setFetchedUser(d.user ?? null);
       })
       .catch(() => {});
-  }, [pathname]);
+  }, [initialUser]);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    setUser(null);
+    setLogoutForInitial(initialUser);
+    setFetchedUser(null);
     setMobileOpen(false);
     router.push("/login");
     router.refresh();

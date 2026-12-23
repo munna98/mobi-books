@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { revalidateTag } from "next/cache";
 import { PartyType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
@@ -69,6 +70,7 @@ export async function POST(req: NextRequest) {
       },
       include: { account: true },
     });
+    revalidateTag(`parties:${session.tenantId}`, { expire: 0 });
     return jsonOk({ party }, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to create party", 400);

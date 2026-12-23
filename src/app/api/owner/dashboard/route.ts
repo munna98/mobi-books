@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
-import { getOutstandingReport, getSalesByItemType } from "@/lib/business-reports";
+import { getOutstandingReport, getSalesSummaryBuckets } from "@/lib/business-reports";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function GET() {
@@ -15,9 +15,7 @@ export async function GET() {
     const monthStart = new Date(`${todayStr.slice(0, 7)}-01T00:00:00.000Z`);
 
     const [
-      todaySales,
-      monthSales,
-      allTimeSales,
+      salesBuckets,
       outstanding,
       emiPending,
       cashBankAccounts,
@@ -28,9 +26,7 @@ export async function GET() {
       readyRepairsCount,
       recentSales,
     ] = await Promise.all([
-      getSalesByItemType(tid, today, today),
-      getSalesByItemType(tid, monthStart, today),
-      getSalesByItemType(tid),
+      getSalesSummaryBuckets(tid, today, monthStart),
       getOutstandingReport(tid, today),
       prisma.emiRecord.aggregate({
         where: { tenantId: tid, isSettled: false },
@@ -66,16 +62,27 @@ export async function GET() {
       }),
     ]);
 
-    const cashBankBalances = await Promise.all(
-      cashBankAccounts.map(async (acc) => {
-        const agg = await prisma.ledgerEntry.aggregate({
-          where: { tenantId: tid, accountId: acc.id },
-          _sum: { debitPaise: true, creditPaise: true },
-        });
-        const bal = (agg._sum.debitPaise ?? 0n) - (agg._sum.creditPaise ?? 0n);
-        return { id: acc.id, code: acc.code, name: acc.name, balancePaise: bal };
-      })
+    const cashBankIds = cashBankAccounts.map((a) => a.id);
+    const cashBankSums =
+      cashBankIds.length > 0
+        ? await prisma.ledgerEntry.groupBy({
+            by: ["accountId"],
+            where: { tenantId: tid, accountId: { in: cashBankIds } },
+            _sum: { debitPaise: true, creditPaise: true },
+          })
+        : [];
+    const balanceByAccount = new Map(
+      cashBankSums.map((row) => [
+        row.accountId,
+        (row._sum.debitPaise ?? 0n) - (row._sum.creditPaise ?? 0n),
+      ])
     );
+    const cashBankBalances = cashBankAccounts.map((acc) => ({
+      id: acc.id,
+      code: acc.code,
+      name: acc.name,
+      balancePaise: balanceByAccount.get(acc.id) ?? 0n,
+    }));
 
     const totalReceivablesPaise = outstanding.receivables.reduce(
       (s, r) => s + r.pendingPaise,
@@ -88,9 +95,9 @@ export async function GET() {
 
     return jsonOk({
       date: todayStr,
-      todaySales,
-      monthSales,
-      allTimeSales,
+      todaySales: salesBuckets.today,
+      monthSales: salesBuckets.month,
+      allTimeSales: salesBuckets.allTime,
       outstanding: {
         receivablesPaise: totalReceivablesPaise,
         receivablesCount: outstanding.receivables.length,

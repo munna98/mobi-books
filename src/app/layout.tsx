@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
-import { AppShell } from "@/components/AppShell";
+import { AppShellServer } from "@/components/AppShellServer";
 import { Toaster } from "@/components/ui/toaster";
 
 const inter = Inter({
@@ -49,7 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <Suspense fallback={<div className="min-h-screen bg-background" />}>
-          <AppShell>{children}</AppShell>
+          <AppShellServer>{children}</AppShellServer>
         </Suspense>
         <Toaster />
       </body>

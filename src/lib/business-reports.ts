@@ -1,4 +1,4 @@
-import { ItemType, PrismaClient } from "@prisma/client";
+import { ItemType, PartyType, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getTenantConfig } from "./tenant";
 
@@ -14,43 +14,21 @@ function diffDays(from: Date, to: Date): number {
   return Math.max(0, Math.floor(ms / (1000 * 60 * 60 * 24)));
 }
 
-export async function getSalesByItemType(
-  tenantId: string,
-  fromDate?: Date,
-  toDate?: Date,
-  client: PrismaClient = prisma
-) {
-  const lines = await client.saleLine.findMany({
-    where: {
-      tenantId,
-      ...(fromDate || toDate
-        ? {
-            voucher: {
-              voucherDate: {
-                ...(fromDate ? { gte: fromDate } : {}),
-                ...(toDate ? { lte: toDate } : {}),
-              },
-            },
-          }
-        : {}),
-    },
-  });
+export interface SalesByItemTypeRow {
+  itemType: ItemType;
+  qty: number;
+  taxablePaise: bigint;
+  gstPaise: bigint;
+  grossPaise: bigint;
+  costPaise: bigint;
+  profitPaise: bigint;
+}
 
-  const types: ItemType[] = ["NEW_PHONE", "USED_PHONE", "ACCESSORY", "SERVICE"];
-  const map = new Map<
-    ItemType,
-    {
-      itemType: ItemType;
-      qty: number;
-      taxablePaise: bigint;
-      gstPaise: bigint;
-      grossPaise: bigint;
-      costPaise: bigint;
-      profitPaise: bigint;
-    }
-  >();
+const ITEM_TYPES: ItemType[] = ["NEW_PHONE", "USED_PHONE", "ACCESSORY", "SERVICE"];
 
-  for (const t of types) {
+function emptySalesMap() {
+  const map = new Map<ItemType, SalesByItemTypeRow>();
+  for (const t of ITEM_TYPES) {
     map.set(t, {
       itemType: t,
       qty: 0,
@@ -61,18 +39,166 @@ export async function getSalesByItemType(
       profitPaise: 0n,
     });
   }
+  return map;
+}
 
-  for (const l of lines) {
-    const row = map.get(l.itemType)!;
-    row.qty += l.quantity;
-    row.taxablePaise += l.taxablePaise;
-    row.gstPaise += l.cgstPaise + l.sgstPaise + l.igstPaise;
-    row.grossPaise += l.totalPaise;
-    row.costPaise += l.costPaise;
-    row.profitPaise += l.taxablePaise - l.costPaise;
+export async function getSalesByItemType(
+  tenantId: string,
+  fromDate?: Date,
+  toDate?: Date,
+  client: PrismaClient = prisma
+): Promise<SalesByItemTypeRow[]> {
+  const rows = await client.$queryRaw<
+    Array<{
+      itemType: ItemType;
+      qty: number;
+      taxablePaise: bigint;
+      gstPaise: bigint;
+      grossPaise: bigint;
+      costPaise: bigint;
+      profitPaise: bigint;
+    }>
+  >`
+    SELECT
+      sl."itemType" AS "itemType",
+      COALESCE(SUM(sl."quantity"), 0)::int AS "qty",
+      COALESCE(SUM(sl."taxablePaise"), 0)::bigint AS "taxablePaise",
+      COALESCE(SUM(sl."cgstPaise" + sl."sgstPaise" + sl."igstPaise"), 0)::bigint AS "gstPaise",
+      COALESCE(SUM(sl."totalPaise"), 0)::bigint AS "grossPaise",
+      COALESCE(SUM(sl."costPaise"), 0)::bigint AS "costPaise",
+      COALESCE(SUM(sl."taxablePaise" - sl."costPaise"), 0)::bigint AS "profitPaise"
+    FROM "sale_lines" sl
+    ${
+      fromDate || toDate
+        ? Prisma.sql`INNER JOIN "vouchers" v ON v."id" = sl."voucherId"`
+        : Prisma.empty
+    }
+    WHERE sl."tenantId" = ${tenantId}
+      ${fromDate ? Prisma.sql`AND v."voucherDate" >= ${fromDate}::date` : Prisma.empty}
+      ${toDate ? Prisma.sql`AND v."voucherDate" <= ${toDate}::date` : Prisma.empty}
+    GROUP BY sl."itemType"
+  `;
+
+  const map = emptySalesMap();
+  for (const r of rows) {
+    map.set(r.itemType, {
+      itemType: r.itemType,
+      qty: Number(r.qty),
+      taxablePaise: BigInt(r.taxablePaise),
+      gstPaise: BigInt(r.gstPaise),
+      grossPaise: BigInt(r.grossPaise),
+      costPaise: BigInt(r.costPaise),
+      profitPaise: BigInt(r.profitPaise),
+    });
   }
 
   return Array.from(map.values());
+}
+
+/**
+ * Fetches Today, Month-to-Date, and All-Time sales grouped by itemType
+ * in a single PostgreSQL scan using conditional FILTER aggregation.
+ */
+export async function getSalesSummaryBuckets(
+  tenantId: string,
+  today: Date,
+  monthStart: Date,
+  client: PrismaClient = prisma
+): Promise<{
+  today: SalesByItemTypeRow[];
+  month: SalesByItemTypeRow[];
+  allTime: SalesByItemTypeRow[];
+}> {
+  const rows = await client.$queryRaw<
+    Array<{
+      itemType: ItemType;
+      todayQty: number;
+      todayTaxable: bigint;
+      todayGst: bigint;
+      todayGross: bigint;
+      todayCost: bigint;
+      todayProfit: bigint;
+      monthQty: number;
+      monthTaxable: bigint;
+      monthGst: bigint;
+      monthGross: bigint;
+      monthCost: bigint;
+      monthProfit: bigint;
+      allQty: number;
+      allTaxable: bigint;
+      allGst: bigint;
+      allGross: bigint;
+      allCost: bigint;
+      allProfit: bigint;
+    }>
+  >`
+    SELECT
+      sl."itemType" AS "itemType",
+      COALESCE(SUM(sl."quantity") FILTER (WHERE v."voucherDate" = ${today}::date), 0)::int AS "todayQty",
+      COALESCE(SUM(sl."taxablePaise") FILTER (WHERE v."voucherDate" = ${today}::date), 0)::bigint AS "todayTaxable",
+      COALESCE(SUM(sl."cgstPaise" + sl."sgstPaise" + sl."igstPaise") FILTER (WHERE v."voucherDate" = ${today}::date), 0)::bigint AS "todayGst",
+      COALESCE(SUM(sl."totalPaise") FILTER (WHERE v."voucherDate" = ${today}::date), 0)::bigint AS "todayGross",
+      COALESCE(SUM(sl."costPaise") FILTER (WHERE v."voucherDate" = ${today}::date), 0)::bigint AS "todayCost",
+      COALESCE(SUM(sl."taxablePaise" - sl."costPaise") FILTER (WHERE v."voucherDate" = ${today}::date), 0)::bigint AS "todayProfit",
+
+      COALESCE(SUM(sl."quantity") FILTER (WHERE v."voucherDate" >= ${monthStart}::date AND v."voucherDate" <= ${today}::date), 0)::int AS "monthQty",
+      COALESCE(SUM(sl."taxablePaise") FILTER (WHERE v."voucherDate" >= ${monthStart}::date AND v."voucherDate" <= ${today}::date), 0)::bigint AS "monthTaxable",
+      COALESCE(SUM(sl."cgstPaise" + sl."sgstPaise" + sl."igstPaise") FILTER (WHERE v."voucherDate" >= ${monthStart}::date AND v."voucherDate" <= ${today}::date), 0)::bigint AS "monthGst",
+      COALESCE(SUM(sl."totalPaise") FILTER (WHERE v."voucherDate" >= ${monthStart}::date AND v."voucherDate" <= ${today}::date), 0)::bigint AS "monthGross",
+      COALESCE(SUM(sl."costPaise") FILTER (WHERE v."voucherDate" >= ${monthStart}::date AND v."voucherDate" <= ${today}::date), 0)::bigint AS "monthCost",
+      COALESCE(SUM(sl."taxablePaise" - sl."costPaise") FILTER (WHERE v."voucherDate" >= ${monthStart}::date AND v."voucherDate" <= ${today}::date), 0)::bigint AS "monthProfit",
+
+      COALESCE(SUM(sl."quantity"), 0)::int AS "allQty",
+      COALESCE(SUM(sl."taxablePaise"), 0)::bigint AS "allTaxable",
+      COALESCE(SUM(sl."cgstPaise" + sl."sgstPaise" + sl."igstPaise"), 0)::bigint AS "allGst",
+      COALESCE(SUM(sl."totalPaise"), 0)::bigint AS "allGross",
+      COALESCE(SUM(sl."costPaise"), 0)::bigint AS "allCost",
+      COALESCE(SUM(sl."taxablePaise" - sl."costPaise"), 0)::bigint AS "allProfit"
+    FROM "sale_lines" sl
+    INNER JOIN "vouchers" v ON v."id" = sl."voucherId"
+    WHERE sl."tenantId" = ${tenantId}
+    GROUP BY sl."itemType"
+  `;
+
+  const todayMap = emptySalesMap();
+  const monthMap = emptySalesMap();
+  const allMap = emptySalesMap();
+
+  for (const r of rows) {
+    todayMap.set(r.itemType, {
+      itemType: r.itemType,
+      qty: Number(r.todayQty),
+      taxablePaise: BigInt(r.todayTaxable),
+      gstPaise: BigInt(r.todayGst),
+      grossPaise: BigInt(r.todayGross),
+      costPaise: BigInt(r.todayCost),
+      profitPaise: BigInt(r.todayProfit),
+    });
+    monthMap.set(r.itemType, {
+      itemType: r.itemType,
+      qty: Number(r.monthQty),
+      taxablePaise: BigInt(r.monthTaxable),
+      gstPaise: BigInt(r.monthGst),
+      grossPaise: BigInt(r.monthGross),
+      costPaise: BigInt(r.monthCost),
+      profitPaise: BigInt(r.monthProfit),
+    });
+    allMap.set(r.itemType, {
+      itemType: r.itemType,
+      qty: Number(r.allQty),
+      taxablePaise: BigInt(r.allTaxable),
+      gstPaise: BigInt(r.allGst),
+      grossPaise: BigInt(r.allGross),
+      costPaise: BigInt(r.allCost),
+      profitPaise: BigInt(r.allProfit),
+    });
+  }
+
+  return {
+    today: Array.from(todayMap.values()),
+    month: Array.from(monthMap.values()),
+    allTime: Array.from(allMap.values()),
+  };
 }
 
 export async function getUsedPhoneMarginReport(
@@ -169,44 +295,68 @@ export async function getOutstandingReport(
   asOfDate: Date = new Date(),
   client: PrismaClient = prisma
 ) {
-  const [salesBills, purchaseBills] = await Promise.all([
-    client.voucher.findMany({
-      where: { tenantId, voucherType: "SALES", partyId: { not: null } },
-      include: { party: true, allocationsReceived: true },
-      orderBy: { voucherDate: "asc" },
-    }),
-    client.voucher.findMany({
-      where: { tenantId, voucherType: "PURCHASE", partyId: { not: null } },
-      include: { party: true, allocationsReceived: true },
-      orderBy: { voucherDate: "asc" },
-    }),
-  ]);
+  const rows = await client.$queryRaw<
+    Array<{
+      voucherId: string;
+      voucherNumber: string;
+      voucherDate: Date;
+      voucherType: "SALES" | "PURCHASE";
+      partyName: string | null;
+      partyType: PartyType | null;
+      totalPaise: bigint;
+      allocatedPaise: bigint;
+    }>
+  >`
+    SELECT
+      v."id" AS "voucherId",
+      v."voucherNumber" AS "voucherNumber",
+      v."voucherDate" AS "voucherDate",
+      v."voucherType"::text AS "voucherType",
+      p."name" AS "partyName",
+      p."partyType" AS "partyType",
+      v."totalPaise" AS "totalPaise",
+      COALESCE(SUM(ba."amountPaise"), 0)::bigint AS "allocatedPaise"
+    FROM "vouchers" v
+    LEFT JOIN "parties" p ON p."id" = v."partyId"
+    LEFT JOIN "bill_allocations" ba ON ba."targetVoucherId" = v."id"
+    WHERE v."tenantId" = ${tenantId}
+      AND v."voucherType" IN ('SALES', 'PURCHASE')
+      AND v."partyId" IS NOT NULL
+    GROUP BY v."id", p."name", p."partyType"
+    HAVING v."totalPaise" > COALESCE(SUM(ba."amountPaise"), 0)
+    ORDER BY v."voucherDate" ASC
+  `;
 
-  const mapBills = (bills: typeof salesBills) =>
-    bills
-      .map((b) => {
-        const allocated = b.allocationsReceived.reduce((s, a) => s + a.amountPaise, 0n);
-        const pendingPaise = b.totalPaise - allocated;
-        const ageDays = diffDays(b.voucherDate, asOfDate);
-        return {
-          voucherId: b.id,
-          voucherNumber: b.voucherNumber,
-          voucherDate: b.voucherDate,
-          partyName: b.party?.name ?? "Unknown",
-          partyType: b.party?.partyType ?? "CUSTOMER",
-          totalPaise: b.totalPaise,
-          allocatedPaise: allocated,
-          pendingPaise,
-          ageDays,
-          ageBucket: ageBucket(ageDays),
-        };
-      })
-      .filter((b) => b.pendingPaise > 0n);
+  const receivables = [];
+  const payables = [];
 
-  return {
-    receivables: mapBills(salesBills),
-    payables: mapBills(purchaseBills),
-  };
+  for (const r of rows) {
+    const totalPaise = BigInt(r.totalPaise);
+    const allocatedPaise = BigInt(r.allocatedPaise);
+    const pendingPaise = totalPaise - allocatedPaise;
+    const voucherDate =
+      r.voucherDate instanceof Date ? r.voucherDate : new Date(r.voucherDate);
+    const ageDays = diffDays(voucherDate, asOfDate);
+    const item = {
+      voucherId: r.voucherId,
+      voucherNumber: r.voucherNumber,
+      voucherDate,
+      partyName: r.partyName ?? "Unknown",
+      partyType: r.partyType ?? ("CUSTOMER" as PartyType),
+      totalPaise,
+      allocatedPaise,
+      pendingPaise,
+      ageDays,
+      ageBucket: ageBucket(ageDays),
+    };
+    if (r.voucherType === "SALES") {
+      receivables.push(item);
+    } else {
+      payables.push(item);
+    }
+  }
+
+  return { receivables, payables };
 }
 
 export async function getPnlAndBalanceSheet(

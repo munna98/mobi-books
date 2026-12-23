@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { revalidateTag } from "next/cache";
 import { AccountSubGroup, AccountType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
@@ -68,6 +69,7 @@ export async function PATCH(
       },
     });
 
+    revalidateTag(`accounts:${session.tenantId}`, { expire: 0 });
     return jsonOk({ account });
   } catch (err) {
     return jsonError(
@@ -110,6 +112,7 @@ export async function DELETE(
         where: { id },
         data: { isActive: false },
       });
+      revalidateTag(`accounts:${session.tenantId}`, { expire: 0 });
       return jsonOk({
         deleted: true,
         archived: true,
@@ -118,6 +121,7 @@ export async function DELETE(
     }
 
     await prisma.ledgerAccount.delete({ where: { id } });
+    revalidateTag(`accounts:${session.tenantId}`, { expire: 0 });
     return jsonOk({
       deleted: true,
       archived: false,

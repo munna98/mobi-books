@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { revalidateTag } from "next/cache";
 import { AccountSubGroup, AccountType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
         isPartyControl: false,
       },
     });
+    revalidateTag(`accounts:${session.tenantId}`, { expire: 0 });
     return jsonOk({ account }, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to create account", 400);

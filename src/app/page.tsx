@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { getTrialBalance } from "@/lib/accounting-reports";
-import { getOutstandingReport, getSalesByItemType } from "@/lib/business-reports";
+import { getOutstandingReport, getSalesSummaryBuckets, type SalesByItemTypeRow } from "@/lib/business-reports";
 import { formatPaise } from "@/lib/money";
 import {
   Card,
@@ -39,9 +39,7 @@ import {
   Download,
 } from "lucide-react";
 
-function serializeSalesRows(
-  rows: Awaited<ReturnType<typeof getSalesByItemType>>
-): ItemTypeSaleRow[] {
+function serializeSalesRows(rows: SalesByItemTypeRow[]): ItemTypeSaleRow[] {
   return rows.map((r) => ({
     itemType: r.itemType,
     qty: r.qty,
@@ -152,9 +150,7 @@ async function ShopSnapshot() {
       openRepairs,
       readyRepairs,
       tb,
-      todayRaw,
-      monthRaw,
-      allRaw,
+      salesBuckets,
       cashBankAccounts,
       recent,
       outstanding,
@@ -176,9 +172,7 @@ async function ShopSnapshot() {
       }),
       prisma.repairJobCard.count({ where: { tenantId: tid, status: "READY" } }),
       showBooksAndCash ? getTrialBalance(tid) : Promise.resolve({ netDifferencePaise: 0n }),
-      getSalesByItemType(tid, today, today),
-      getSalesByItemType(tid, monthStart, today),
-      getSalesByItemType(tid),
+      getSalesSummaryBuckets(tid, today, monthStart),
       showBooksAndCash
         ? prisma.ledgerAccount.findMany({
             where: { tenantId: tid, subGroup: { in: ["CASH", "BANK"] }, isActive: true },
@@ -202,21 +196,25 @@ async function ShopSnapshot() {
         : Promise.resolve({ receivables: [], payables: [] }),
     ]);
 
-    if (showBooksAndCash) {
-      cashBankList = await Promise.all(
-        cashBankAccounts.map(async (acc) => {
-          const agg = await prisma.ledgerEntry.aggregate({
-            where: { tenantId: tid, accountId: acc.id },
-            _sum: { debitPaise: true, creditPaise: true },
-          });
-          return {
-            id: acc.id,
-            code: acc.code,
-            name: acc.name,
-            balancePaise: (agg._sum.debitPaise ?? 0n) - (agg._sum.creditPaise ?? 0n),
-          };
-        })
+    if (showBooksAndCash && cashBankAccounts.length > 0) {
+      const cashBankIds = cashBankAccounts.map((a) => a.id);
+      const grouped = await prisma.ledgerEntry.groupBy({
+        by: ["accountId"],
+        where: { tenantId: tid, accountId: { in: cashBankIds } },
+        _sum: { debitPaise: true, creditPaise: true },
+      });
+      const balById = new Map(
+        grouped.map((row) => [
+          row.accountId,
+          (row._sum.debitPaise ?? 0n) - (row._sum.creditPaise ?? 0n),
+        ])
       );
+      cashBankList = cashBankAccounts.map((acc) => ({
+        id: acc.id,
+        code: acc.code,
+        name: acc.name,
+        balancePaise: balById.get(acc.id) ?? 0n,
+      }));
       cashBankTotalPaise = cashBankList.reduce((s, a) => s + a.balancePaise, 0n);
     }
 
@@ -239,9 +237,9 @@ async function ShopSnapshot() {
     openRepairsCount = openRepairs;
     readyRepairsCount = readyRepairs;
     tbNet = tb.netDifferencePaise;
-    todaySales = serializeSalesRows(todayRaw);
-    monthSales = serializeSalesRows(monthRaw);
-    allTimeSales = serializeSalesRows(allRaw);
+    todaySales = serializeSalesRows(salesBuckets.today);
+    monthSales = serializeSalesRows(salesBuckets.month);
+    allTimeSales = serializeSalesRows(salesBuckets.allTime);
     recentSales = recent;
   } catch (err) {
     dbError = err instanceof Error ? err.message : "Database not connected yet.";
