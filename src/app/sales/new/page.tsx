@@ -12,6 +12,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Plus, Search, Trash2, CheckCircle2 } from "lucide-react";
 import { CameraImeiScanner } from "@/components/CameraImeiScanner";
 import { QuickCreatePartyModal } from "@/components/QuickCreatePartyModal";
+import { toast } from "@/components/ui/toaster";
 import {
   PAYMENT_METHOD_LABELS,
   PaymentMethod,
@@ -263,10 +264,13 @@ export default function NewSalePage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to post sale");
+        const msg = data.error || "Failed to post sale";
+        setError(msg);
+        toast.error("Sale failed", msg);
       } else {
         setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Bill ${data.voucher.voucherNumber} saved!`);
+        toast.success(`Bill ${data.voucher.voucherNumber} saved!`);
         setLines([{ itemMasterId: "", imei: "", quantity: "1", unitPriceRupees: "" }]);
         setCashRupees("");
         setCreditRupees("");

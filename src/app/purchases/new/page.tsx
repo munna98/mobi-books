@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { CameraImeiScanner } from "@/components/CameraImeiScanner";
 import { QuickCreatePartyModal } from "@/components/QuickCreatePartyModal";
+import { toast } from "@/components/ui/toaster";
 import {
   PhoneCatalogQuickPick,
   CreatedCatalogItem,
@@ -214,10 +215,13 @@ export default function NewPurchasePage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to post supplier purchase");
+        const msg = data.error || "Failed to post supplier purchase";
+        setError(msg);
+        toast.error("Purchase failed", msg);
       } else {
         setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Posted ${data.voucher.voucherNumber} and updated stock.`);
+        toast.success(`Posted ${data.voucher.voucherNumber}`, "Stock updated.");
         setReferenceNo("");
         setLines([{ itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "", color: "" }]);
       }
@@ -250,14 +254,16 @@ export default function NewPurchasePage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to post used phone purchase");
+        const msg = data.error || "Failed to post used phone purchase";
+        setError(msg);
+        toast.error("Used phone purchase failed", msg);
       } else {
         setLastPostedNumber(data.voucher.voucherNumber);
-        setSuccessMsg(
-          `Posted ${data.voucher.voucherNumber} (${walkInPhones.length} phone${
-            walkInPhones.length > 1 ? "s" : ""
-          }, no Input GST). Added to stock.`
-        );
+        const msg = `Posted ${data.voucher.voucherNumber} (${walkInPhones.length} phone${
+          walkInPhones.length > 1 ? "s" : ""
+        }, no Input GST). Added to stock.`;
+        setSuccessMsg(msg);
+        toast.success(`Posted ${data.voucher.voucherNumber}`, "Added to stock.");
         const defaultUsedId = usedPhoneItems[0]?.id ?? "";
         setWalkInPhones([
           { itemMasterId: defaultUsedId, imei: "", color: "", purchaseCostRupees: "", conditionNotes: "" },

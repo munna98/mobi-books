@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { formatEnumLabel } from "@/lib/utils";
 import { VoucherNav } from "@/components/VoucherNav";
+import { toast } from "@/components/ui/toaster";
 import {
   Table,
   TableBody,
@@ -231,11 +232,14 @@ export default function VoucherDetailPage() {
       );
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to update voucher.");
+        const msg = data.error || "Failed to update voucher.";
+        setError(msg);
+        toast.error("Update failed", msg);
       } else {
         setVoucher(data.voucher);
         setEditing(false);
         setSuccessMsg("Voucher updated.");
+        toast.success(`Voucher ${data.voucher.voucherNumber} updated`);
       }
     } finally {
       setSaving(false);
@@ -265,13 +269,16 @@ export default function VoucherDetailPage() {
       );
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to post voucher for tax.");
+        const msg = data.error || "Failed to post voucher for tax.";
+        setError(msg);
+        toast.error("Tax post failed", msg);
       } else {
         setVoucher(data.voucher);
         setEditing(false);
         setSuccessMsg(
           `Voucher ${voucher.voucherNumber} has been posted for tax and is now locked.`
         );
+        toast.success(`Voucher ${voucher.voucherNumber} locked for tax`);
       }
     } finally {
       setSaving(false);

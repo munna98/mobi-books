@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { toast } from "@/components/ui/toaster";
 import {
   Table,
   TableBody,
@@ -97,11 +98,14 @@ export default function EmiSettlementPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to settle EMI");
+        const msg = data.error || "Failed to settle EMI";
+        setError(msg);
+        toast.error("EMI settlement failed", msg);
       } else {
         setSuccessMsg(
           `Settled via ${data.voucher.voucherNumber}. Processing charges booked to expense.`
         );
+        toast.success(`EMI settled (${data.voucher.voucherNumber})`);
         setSelectedId("");
         setReceivedRupees("");
         setReferenceNo("");

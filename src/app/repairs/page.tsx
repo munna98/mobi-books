@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { formatEnumLabel } from "@/lib/utils";
+import { toast } from "@/components/ui/toaster";
 
 interface JobCard {
   id: string;
@@ -135,9 +136,12 @@ export default function RepairsPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to create job card");
+        const msg = data.error || "Failed to create job card";
+        setError(msg);
+        toast.error("Job card failed", msg);
       } else {
         setMsg(`Created Job Card ${data.job.jobNumber}`);
+        toast.success(`Created Job Card ${data.job.jobNumber}`);
         setCustomerId("");
         setCustomerName("");
         setCustomerPhone("");
@@ -161,8 +165,13 @@ export default function RepairsPage() {
       body: JSON.stringify({ action: "STATUS", status }),
     });
     const data = await res.json();
-    if (!res.ok) setError(data.error);
-    else await loadAll();
+    if (!res.ok) {
+      setError(data.error);
+      toast.error("Status update failed", data.error);
+    } else {
+      toast.success(`Job status updated to ${formatEnumLabel(status)}`);
+      await loadAll();
+    }
   }
 
   async function handleConsumePart(e: React.FormEvent) {
@@ -185,8 +194,10 @@ export default function RepairsPage() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error);
+        toast.error("Part consumption failed", data.error);
       } else {
         setMsg(`Part consumed & posted (${data.voucher.voucherNumber}).`);
+        toast.success(`Part consumed (${data.voucher.voucherNumber})`);
         setActiveJobId(null);
         setActionMode(null);
         await loadAll();
@@ -217,8 +228,10 @@ export default function RepairsPage() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error);
+        toast.error("Delivery failed", data.error);
       } else {
         setMsg(`Delivered & Service Invoice ${data.voucher.voucherNumber} posted!`);
+        toast.success(`Delivered (${data.voucher.voucherNumber})`);
         setActiveJobId(null);
         setActionMode(null);
         setServiceChargeRupees("");

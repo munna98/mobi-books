@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatEnumLabel } from "@/lib/utils";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { toast } from "@/components/ui/toaster";
 import {
   Table,
   TableBody,
@@ -136,10 +137,13 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || `Failed to post ${mode.toLowerCase()}`);
+        const msg = data.error || `Failed to post ${mode.toLowerCase()}`;
+        setError(msg);
+        toast.error(`${isReceipt ? "Receipt" : "Payment"} failed`, msg);
       } else {
         setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Posted ${data.voucher.voucherNumber} successfully.`);
+        toast.success(`Posted ${data.voucher.voucherNumber}`);
         setAmountRupees("");
         setReferenceNo("");
         setNarration("");

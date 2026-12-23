@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { toast } from "@/components/ui/toaster";
 
 interface Account {
   id: string;
@@ -67,10 +68,13 @@ export default function ContraPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to post contra voucher");
+        const msg = data.error || "Failed to post contra voucher";
+        setError(msg);
+        toast.error("Contra failed", msg);
       } else {
         setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Posted ${data.voucher.voucherNumber} successfully.`);
+        toast.success(`Posted ${data.voucher.voucherNumber}`);
         setAmountRupees("");
         setReferenceNo("");
         setNarration("");

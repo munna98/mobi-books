@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UserPlus, X } from "lucide-react";
+import { toast } from "@/components/ui/toaster";
 
 export interface CreatedParty {
   id: string;
@@ -72,9 +73,12 @@ export function QuickCreatePartyModal({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || `Failed to create ${entityLabel.toLowerCase()}`);
+        const msg = data.error || `Failed to create ${entityLabel.toLowerCase()}`;
+        setError(msg);
+        toast.error(`Could not create ${entityLabel.toLowerCase()}`, msg);
         return;
       }
+      toast.success(`${entityLabel} "${data.party.name}" added`);
       onCreated(data.party);
       resetForm();
       setOpen(false);

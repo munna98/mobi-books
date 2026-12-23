@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { toast } from "@/components/ui/toaster";
 import {
   Table,
   TableBody,
@@ -117,9 +118,12 @@ export default function RefurbPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to add refurb cost");
+        const msg = data.error || "Failed to add refurb cost";
+        setError(msg);
+        toast.error("Refurb update failed", msg);
       } else {
         setMsg(`Refurb cost added (${data.voucher.voucherNumber}). Phone cost updated!`);
+        toast.success(`Refurb cost added (${data.voucher.voucherNumber})`);
         setCostRupees("");
         setDescription("");
         await loadAll();

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { toast } from "@/components/ui/toaster";
 
 interface SaleVoucher {
   id: string;
@@ -72,10 +73,13 @@ export default function CreditNotePage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to post credit note");
+        const msg = data.error || "Failed to post credit note";
+        setError(msg);
+        toast.error("Customer return failed", msg);
       } else {
         setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Posted ${data.voucher.voucherNumber}. Sale reversed & stock restored.`);
+        toast.success(`Posted ${data.voucher.voucherNumber}`, "Sale reversed & stock restored.");
         setNarration("");
       }
     } finally {

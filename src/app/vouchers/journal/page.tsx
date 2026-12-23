@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { toast } from "@/components/ui/toaster";
 import {
   Table,
   TableBody,
@@ -111,10 +112,13 @@ export default function JournalPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to post journal voucher");
+        const msg = data.error || "Failed to post journal voucher";
+        setError(msg);
+        toast.error("Journal failed", msg);
       } else {
         setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Posted ${data.voucher.voucherNumber} successfully.`);
+        toast.success(`Posted ${data.voucher.voucherNumber}`);
         setReferenceNo("");
         setNarration("");
         setLines([

@@ -86,8 +86,9 @@ export default function GlobalError({
             >
               Try again
             </button>
-            <a
-              href="/"
+            <button
+              type="button"
+              onClick={() => window.location.assign("/")}
               style={{
                 padding: "0.5rem 1rem",
                 borderRadius: "0.5rem",
@@ -96,11 +97,11 @@ export default function GlobalError({
                 color: "#0f172a",
                 fontSize: "0.875rem",
                 fontWeight: 500,
-                textDecoration: "none",
+                cursor: "pointer",
               }}
             >
               Go Home
-            </a>
+            </button>
           </div>
         </div>
       </body>
