@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
@@ -458,26 +457,32 @@ export default function ItemsPage() {
           <CardTitle className="text-base">Create Item by Type</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <Tabs value={activeType} onValueChange={handleTabChange} className="w-full">
-            <TabsList className="grid h-auto w-full grid-cols-2 gap-2 rounded-xl bg-slate-100 p-2 sm:grid-cols-4">
-              <TabsTrigger value="NEW_PHONE" className="min-w-0 gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs sm:text-sm">
-                <Smartphone className="h-4 w-4 shrink-0" />
-                <span>New Phone</span>
-              </TabsTrigger>
-              <TabsTrigger value="USED_PHONE" className="min-w-0 gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs sm:text-sm">
-                <RefreshCw className="h-4 w-4 shrink-0" />
-                <span>Used Phone</span>
-              </TabsTrigger>
-              <TabsTrigger value="ACCESSORY" className="min-w-0 gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs sm:text-sm">
-                <Headphones className="h-4 w-4 shrink-0" />
-                <span>Accessory</span>
-              </TabsTrigger>
-              <TabsTrigger value="SERVICE" className="min-w-0 gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs sm:text-sm">
-                <Wrench className="h-4 w-4 shrink-0" />
-                <span>Service</span>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Item category">
+            {([
+              { value: "NEW_PHONE", label: "New Phone", Icon: Smartphone },
+              { value: "USED_PHONE", label: "Used Phone", Icon: RefreshCw },
+              { value: "ACCESSORY", label: "Accessory", Icon: Headphones },
+              { value: "SERVICE", label: "Service", Icon: Wrench },
+            ] as const).map(({ value, label, Icon }) => {
+              const selected = activeType === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => handleTabChange(value)}
+                  className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border px-2 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                    selected
+                      ? "border-primary bg-background text-foreground shadow-sm"
+                      : "border-transparent bg-slate-100 text-slate-500 hover:bg-slate-200"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="whitespace-nowrap">{label}</span>
+                </button>
+              );
+            })}
+          </div>
 
           <form onSubmit={handleCreate} className="space-y-5">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-start md:gap-3">
