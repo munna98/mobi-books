@@ -296,7 +296,7 @@ async function ShopSnapshot() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <Badge variant={tbNet === 0n ? "secondary" : "destructive"}>
+                <Badge variant={tbNet === 0n ? "success" : "destructive"}>
                   {tbNet === 0n ? "Books Balanced" : "Mismatch"}
                 </Badge>
               </CardContent>
@@ -308,7 +308,7 @@ async function ShopSnapshot() {
       {/* Owner Outstanding Summary */}
       {!dbError && showOwnerSections && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Link href="/reports" className="block">
+          <Link href="/reports/outstanding" className="block">
             <Card className="h-full">
               <CardHeader className="pb-1">
                 <CardDescription>
@@ -334,7 +334,7 @@ async function ShopSnapshot() {
             </Card>
           </Link>
 
-          <Link href="/reports" className="block">
+          <Link href="/reports/outstanding" className="block">
             <Card className="h-full">
               <CardHeader className="pb-1">
                 <CardDescription>
@@ -508,17 +508,19 @@ export default function HomePage() {
       </div>
 
       {/* Counter Actions */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {PRIMARY_ACTIONS.map((action) => {
           const Icon = action.icon;
           return (
-            <Link key={action.href} href={action.href} className="block">
+            <Link key={action.href} href={action.href} className="block active:scale-[0.98] transition-transform">
               <Card className="h-full hover:bg-muted/50 transition-colors">
-                <CardHeader className="flex flex-row items-start gap-3 space-y-0">
-                  <Icon className="w-5 h-5 mt-0.5 text-muted-foreground shrink-0" />
-                  <div className="space-y-1">
-                    <CardTitle className="text-base">{action.title}</CardTitle>
-                    <CardDescription className="text-xs">{action.subtitle}</CardDescription>
+                <CardHeader className="flex flex-col sm:flex-row items-start gap-2 sm:gap-3 space-y-0">
+                  <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-primary/10 text-primary shrink-0">
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <div className="space-y-0.5 sm:space-y-1">
+                    <CardTitle className="text-sm sm:text-base">{action.title}</CardTitle>
+                    <CardDescription className="text-[11px] sm:text-xs line-clamp-2">{action.subtitle}</CardDescription>
                   </div>
                 </CardHeader>
               </Card>
@@ -545,7 +547,7 @@ export default function HomePage() {
           {SECONDARY_ACTIONS.map((item) => {
             const Icon = item.icon;
             return (
-              <Link key={item.href} href={item.href} className="block">
+              <Link key={item.href} href={item.href} className="block active:scale-[0.98] transition-transform">
                 <Card className="hover:bg-muted/50 transition-colors">
                   <CardContent className="flex items-center gap-2.5 py-3 text-sm font-medium">
                     <Icon className="w-4 h-4 text-muted-foreground shrink-0" />

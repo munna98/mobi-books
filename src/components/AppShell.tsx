@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { formatEnumLabel } from "@/lib/utils";
+import { PwaInstallBanner, usePwaInstall } from "@/components/PwaRegistrar";
 import {
   BookOpen,
   FileSpreadsheet,
@@ -28,6 +29,9 @@ import {
   LogIn,
   Percent,
   HelpCircle,
+  BarChart3,
+  ChevronLeft,
+  Download,
 } from "lucide-react";
 
 type Role = "OWNER" | "ACCOUNTANT" | "COUNTER_STAFF";
@@ -65,16 +69,28 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: "Returns & Books",
     items: [
+      { href: "/vouchers", label: "Find / Edit Voucher", icon: Receipt },
       { href: "/vouchers/credit-note", label: "Customer Return", icon: Undo2 },
       { href: "/vouchers/debit-note", label: "Return to Supplier", icon: Undo2, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/vouchers/contra", label: "Cash ↔ Bank", icon: ArrowLeftRight, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/vouchers/journal", label: "Journal (Dr/Cr)", icon: BookOpen, roles: ["OWNER", "ACCOUNTANT"] },
-      { href: "/reports", label: "Business & GST Reports", icon: FileSpreadsheet, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/accounts", label: "Chart of Accounts", icon: Landmark, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/opening-balances", label: "Import Opening Balances", icon: ArrowUpDown, roles: ["OWNER", "ACCOUNTANT"] },
+    ],
+  },
+  {
+    label: "Reports",
+    items: [
+      { href: "/reports", label: "All Reports", icon: FileSpreadsheet, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/reports/sales", label: "Sales & Margins", icon: BarChart3, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/reports/stock", label: "Stock & Ageing", icon: Package, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/reports/outstanding", label: "Outstanding & EMI", icon: CreditCard, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/reports/financials", label: "P&L & Balance Sheet", icon: Landmark, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/reports/gst", label: "GSTR-1 & GSTR-3B", icon: Receipt, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/reports/repairs", label: "Repairs & Returns", icon: Wrench, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/reports/day-book", label: "Day Book", icon: FileSpreadsheet, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/reports/ledger", label: "Ledger Statement", icon: BookOpen, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/reports/trial-balance", label: "Trial Balance", icon: Scale, roles: ["OWNER", "ACCOUNTANT"] },
-      { href: "/accounts", label: "Chart of Accounts", icon: Landmark, roles: ["OWNER", "ACCOUNTANT"] },
-      { href: "/opening-balances", label: "Import Opening Balances", icon: ArrowUpDown, roles: ["OWNER", "ACCOUNTANT"] },
     ],
   },
   {
@@ -85,6 +101,12 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   },
 ];
 
+const EXTRA_ROUTE_TITLES: Record<string, string> = {
+  "/login": "Sign In",
+  "/stock": "Phone Stock",
+  "/owner": "Owner Dashboard",
+};
+
 const MOBILE_DOCK = [
   { href: "/", label: "Home", icon: Home },
   { href: "/sales/new", label: "Sell", icon: Receipt },
@@ -94,8 +116,25 @@ const MOBILE_DOCK = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [user, setUser] = useState<{ name: string; role: Role } | null>(null);
+  const { canInstall, triggerInstall } = usePwaInstall();
+
+  const currentTitle = useMemo(() => {
+    if (EXTRA_ROUTE_TITLES[pathname]) return EXTRA_ROUTE_TITLES[pathname];
+    for (const group of NAV_GROUPS) {
+      const exact = group.items.find((item) => item.href === pathname);
+      if (exact) return exact.label;
+    }
+    for (const group of NAV_GROUPS) {
+      const prefix = group.items.find(
+        (item) => item.href !== "/" && pathname.startsWith(item.href)
+      );
+      if (prefix) return prefix.label;
+    }
+    return "Mobi Home";
+  }, [pathname]);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -106,43 +145,160 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, [pathname]);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileOpen]);
+
+  const handleBack = () => {
+    if (window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/");
+    }
+  };
+
+  const renderNavContent = (isMobileSheet: boolean) => (
+    <div className={isMobileSheet ? "space-y-5" : "space-y-5 pb-6"}>
+      <div className="px-3 py-2.5 rounded-xl bg-sidebar-accent/50 border border-sidebar-border flex items-center justify-between text-xs">
+        <div>
+          <div className="font-semibold text-sidebar-foreground">
+            {user ? user.name : "Guest Mode"}
+          </div>
+          <div className="text-muted-foreground">
+            {user ? formatEnumLabel(user.role) : "Sign in for role lock"}
+          </div>
+        </div>
+        <Link
+          href="/login"
+          onClick={() => setMobileOpen(false)}
+          className="text-sidebar-primary hover:underline flex items-center gap-1 font-medium py-1 px-2 rounded-lg active:scale-95 transition-transform"
+        >
+          <LogIn className="w-3.5 h-3.5" />
+          {user ? "Switch" : "Login"}
+        </Link>
+      </div>
+
+      {isMobileSheet && canInstall && (
+        <button
+          type="button"
+          onClick={() => {
+            void triggerInstall();
+            setMobileOpen(false);
+          }}
+          className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl bg-primary/10 text-primary border border-primary/20 text-sm font-semibold active:scale-[0.98] transition-transform"
+        >
+          <span className="flex items-center gap-2.5">
+            <Download className="w-4 h-4 shrink-0" />
+            Install Mobi Home App
+          </span>
+          <span className="text-xs font-medium opacity-80">Add</span>
+        </button>
+      )}
+
+      {NAV_GROUPS.map((group) => {
+        const visibleItems = group.items.filter(
+          (item) => !item.roles || !user || item.roles.includes(user.role)
+        );
+        if (visibleItems.length === 0) return null;
+        return (
+          <div key={group.label}>
+            <div className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {group.label}
+            </div>
+            <div className="space-y-0.5">
+              {visibleItems.map((item) => {
+                const Icon = item.icon;
+                const active =
+                  item.href === "/" || item.href === "/reports"
+                    ? pathname === item.href
+                    : pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-3 px-3 rounded-xl text-sm transition-all active:scale-[0.98] ${
+                      isMobileSheet ? "min-h-11 py-2.5" : "py-2.5"
+                    } ${
+                      active
+                        ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold shadow-sm"
+                        : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  const isHome = pathname === "/";
+
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-background text-foreground">
-      {/* Mobile Header */}
-      <header className="md:hidden flex items-center justify-between px-4 py-3 bg-sidebar text-sidebar-foreground border-b border-sidebar-border sticky top-0 z-30 shadow-sm">
-        <Link href="/" className="font-bold tracking-tight text-base flex items-center gap-2">
-          <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-extrabold text-sm">
-            ₹
-          </span>
-          Mobi Home
-        </Link>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/guide"
-            onClick={() => setMobileOpen(false)}
-            className="p-2 rounded-lg bg-sidebar-accent hover:bg-sidebar-accent/80 text-sidebar-accent-foreground border border-sidebar-border"
-            aria-label="User Guide"
-          >
-            <HelpCircle className="w-5 h-5" />
-          </Link>
-          <button
-            type="button"
-            onClick={() => setMobileOpen((v) => !v)}
-            className="p-2 rounded-lg bg-sidebar-accent hover:bg-sidebar-accent/80 text-sidebar-accent-foreground border border-sidebar-border"
-            aria-label="Toggle Menu"
-          >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+      {/* Native-style Mobile Top App Bar */}
+      <header className="md:hidden sticky top-0 z-30 bg-sidebar/90 backdrop-blur-lg text-sidebar-foreground border-b border-sidebar-border/80 pt-[env(safe-area-inset-top)] shadow-xs">
+        <div className="flex items-center justify-between px-3 h-14">
+          {isHome ? (
+            <Link
+              href="/"
+              className="font-bold tracking-tight text-base flex items-center gap-2.5 pl-1 active:opacity-75 transition-opacity"
+            >
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-sidebar-primary text-sidebar-primary-foreground font-extrabold text-sm shadow-xs">
+                ₹
+              </span>
+              <span>Mobi Home</span>
+            </Link>
+          ) : (
+            <div className="flex items-center gap-1 min-w-0">
+              <button
+                type="button"
+                onClick={handleBack}
+                className="inline-flex items-center justify-center w-10 h-10 -ml-1 rounded-xl text-sidebar-foreground hover:bg-sidebar-accent active:scale-95 transition-all"
+                aria-label="Go Back"
+              >
+                <ChevronLeft className="w-6 h-6" />
+              </button>
+              <span className="font-semibold text-base tracking-tight truncate">
+                {currentTitle}
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Link
+              href="/guide"
+              onClick={() => setMobileOpen(false)}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-sidebar-accent/70 hover:bg-sidebar-accent text-sidebar-accent-foreground border border-sidebar-border/70 active:scale-95 transition-all"
+              aria-label="User Guide"
+            >
+              <HelpCircle className="w-5 h-5" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setMobileOpen((v) => !v)}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-sidebar-accent/70 hover:bg-sidebar-accent text-sidebar-accent-foreground border border-sidebar-border/70 active:scale-95 transition-all"
+              aria-label="Toggle Menu"
+            >
+              {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Sidebar (Desktop always visible; Mobile drawer when open) */}
-      <aside
-        className={`${
-          mobileOpen ? "block" : "hidden"
-        } md:block w-full md:w-64 bg-sidebar text-sidebar-foreground border-b md:border-b-0 md:border-r border-sidebar-border shrink-0 md:min-h-screen md:sticky md:top-0 md:h-screen md:overflow-y-auto z-20`}
-      >
-        <div className="hidden md:flex items-center gap-2.5 px-5 py-4 border-b border-sidebar-border">
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:block w-64 bg-sidebar text-sidebar-foreground border-r border-sidebar-border shrink-0 min-h-screen sticky top-0 h-screen overflow-y-auto z-20">
+        <div className="flex items-center gap-2.5 px-5 py-4 border-b border-sidebar-border">
           <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-extrabold text-base">
             ₹
           </span>
@@ -152,100 +308,97 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <nav className="p-3 space-y-5 pb-24 md:pb-6">
-          <div className="px-3 py-2 rounded-lg bg-sidebar-accent/50 border border-sidebar-border flex items-center justify-between text-xs">
-            <div>
-              <div className="font-semibold text-sidebar-foreground">
-                {user ? user.name : "Guest Mode"}
-              </div>
-              <div className="text-muted-foreground">
-                {user ? formatEnumLabel(user.role) : "Sign in for role lock"}
-              </div>
-            </div>
-            <Link
-              href="/login"
-              onClick={() => setMobileOpen(false)}
-              className="text-sidebar-primary hover:underline flex items-center gap-1 font-medium"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              {user ? "Switch" : "Login"}
-            </Link>
-          </div>
-          {NAV_GROUPS.map((group) => {
-            const visibleItems = group.items.filter(
-              (item) => !item.roles || !user || item.roles.includes(user.role)
-            );
-            if (visibleItems.length === 0) return null;
-            return (
-              <div key={group.label}>
-                <div className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {group.label}
-                </div>
-                <div className="space-y-0.5">
-                  {visibleItems.map((item) => {
-                    const Icon = item.icon;
-                    const active =
-                      item.href === "/"
-                        ? pathname === "/"
-                        : pathname.startsWith(item.href);
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        onClick={() => setMobileOpen(false)}
-                        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
-                          active
-                            ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold shadow-sm"
-                            : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                        }`}
-                      >
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span>{item.label}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </nav>
+        <nav className="p-3">{renderNavContent(false)}</nav>
       </aside>
 
+      {/* Mobile Native Slide-Up Bottom Sheet Menu */}
+      {mobileOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-[2px] animate-in fade-in duration-150"
+          onClick={() => setMobileOpen(false)}
+        >
+          <div
+            className="bg-sidebar text-sidebar-foreground rounded-t-2xl border-t border-sidebar-border max-h-[85dvh] flex flex-col shadow-2xl animate-in slide-in-from-bottom duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-center pt-2.5 pb-1">
+              <div className="w-10 h-1 rounded-full bg-muted-foreground/30" />
+            </div>
+            <div className="flex items-center justify-between px-4 py-2 border-b border-sidebar-border">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-extrabold text-xs">
+                  ₹
+                </span>
+                <span className="font-bold text-base">All Modules</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl hover:bg-sidebar-accent active:scale-95 transition-all"
+                aria-label="Close Menu"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <nav className="overflow-y-auto overscroll-contain p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+              {renderNavContent(true)}
+            </nav>
+          </div>
+        </div>
+      )}
+
       {/* Main Content */}
-      <main className="flex-1 p-4 md:p-7 pb-24 md:pb-10 max-w-6xl w-full mx-auto">
+      <main className="flex-1 p-3.5 sm:p-4 md:p-7 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 max-w-6xl w-full mx-auto">
+        <PwaInstallBanner />
         {children}
       </main>
 
-      {/* Mobile Sticky Bottom Quick-Action Bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 bg-card border-t border-border z-30 grid grid-cols-5 h-16 shadow-[0_-2px_10px_rgba(0,0,0,0.06)]">
-        {MOBILE_DOCK.map((item) => {
-          const Icon = item.icon;
-          const active =
-            item.href === "/"
-              ? pathname === "/"
-              : pathname.startsWith(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setMobileOpen(false)}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-                active ? "text-primary font-semibold" : "text-muted-foreground"
+      {/* Mobile Native Sticky Bottom Tab Bar */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 bg-card/90 backdrop-blur-lg border-t border-border/80 z-30 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
+        <div className="grid grid-cols-5 h-16">
+          {MOBILE_DOCK.map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium active:scale-95 transition-transform ${
+                  active ? "text-primary font-semibold" : "text-muted-foreground"
+                }`}
+              >
+                <span
+                  className={`flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
+                    active ? "bg-primary/12" : ""
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                </span>
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileOpen((v) => !v)}
+            className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium active:scale-95 transition-transform ${
+              mobileOpen ? "text-primary font-semibold" : "text-muted-foreground"
+            }`}
+          >
+            <span
+              className={`flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
+                mobileOpen ? "bg-primary/12" : ""
               }`}
             >
-              <Icon className="w-5 h-5" />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setMobileOpen((v) => !v)}
-          className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted-foreground"
-        >
-          <Menu className="w-5 h-5" />
-          <span>More</span>
-        </button>
+              <Menu className="w-5 h-5" />
+            </span>
+            <span>More</span>
+          </button>
+        </div>
       </nav>
     </div>
   );

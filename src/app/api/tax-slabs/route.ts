@@ -158,3 +158,69 @@ export async function PATCH(req: NextRequest) {
     return jsonError(err instanceof Error ? err.message : "Failed to update tax slab", 400);
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  try {
+    let id = req.nextUrl.searchParams.get("id")?.trim() ?? "";
+    if (!id) {
+      try {
+        const body = await req.json();
+        id = String(body.id ?? "").trim();
+      } catch {
+        // ignore missing body
+      }
+    }
+    if (!id) {
+      return jsonError("Tax slab id is required.");
+    }
+
+    const existing = await prisma.taxSlab.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: {
+            items: true,
+            purchaseLines: true,
+            saleLines: true,
+          },
+        },
+      },
+    });
+    if (!existing) {
+      return jsonError("Tax slab not found.", 404);
+    }
+    if (existing.isSystem) {
+      return jsonError("System tax slabs cannot be deleted.");
+    }
+
+    const hasRefs =
+      existing._count.items +
+        existing._count.purchaseLines +
+        existing._count.saleLines >
+      0;
+
+    if (hasRefs) {
+      await prisma.taxSlab.update({
+        where: { id },
+        data: { isActive: false },
+      });
+      return jsonOk({
+        deleted: true,
+        archived: true,
+        message: `Deactivated "${existing.name}" (linked to items or invoices).`,
+      });
+    }
+
+    await prisma.taxSlab.delete({ where: { id } });
+    return jsonOk({
+      deleted: true,
+      archived: false,
+      message: `Deleted "${existing.name}".`,
+    });
+  } catch (err) {
+    return jsonError(
+      err instanceof Error ? err.message : "Failed to delete tax slab",
+      400
+    );
+  }
+}

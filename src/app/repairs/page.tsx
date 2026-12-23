@@ -376,7 +376,18 @@ export default function RepairsPage() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-sm">{job.jobNumber}</span>
-                    <Badge variant={job.status === "DELIVERED" ? "default" : "secondary"}>
+                    <Badge
+                      variant={
+                        (
+                          {
+                            DELIVERED: "success",
+                            READY: "info",
+                            IN_REPAIR: "warning",
+                            RECEIVED: "neutral",
+                          } as const
+                        )[job.status] ?? "neutral"
+                      }
+                    >
                       {formatEnumLabel(job.status)}
                     </Badge>
                     {job.deliveryVoucher && (

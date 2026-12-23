@@ -25,6 +25,7 @@ export async function POST(req: NextRequest) {
             itemMasterId: String(p.itemMasterId ?? ""),
             imei: String(p.imei ?? ""),
             imei2: p.imei2 ? String(p.imei2) : undefined,
+            color: p.color ? String(p.color) : undefined,
             purchaseCostPaise: rupeesToPaise(String(p.purchaseCostRupees ?? "0")),
             conditionNotes: p.conditionNotes ? String(p.conditionNotes) : undefined,
           }))
@@ -36,6 +37,7 @@ export async function POST(req: NextRequest) {
         itemMasterId: body.itemMasterId ? String(body.itemMasterId) : undefined,
         imei: body.imei ? String(body.imei) : undefined,
         imei2: body.imei2 ? String(body.imei2) : undefined,
+        color: body.color ? String(body.color) : undefined,
         purchaseCostPaise: body.purchaseCostRupees
           ? rupeesToPaise(String(body.purchaseCostRupees))
           : undefined,
@@ -59,6 +61,7 @@ export async function POST(req: NextRequest) {
       unitPricePaise: rupeesToPaise(String(l.unitPriceRupees ?? "0")),
       imei: l.imei ? String(l.imei) : undefined,
       imei2: l.imei2 ? String(l.imei2) : undefined,
+      color: l.color ? String(l.color) : undefined,
     }));
 
     const voucher = await postSupplierPurchase({

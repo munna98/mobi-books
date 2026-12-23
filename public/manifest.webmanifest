@@ -1,16 +1,47 @@
 {
+  "id": "/",
   "name": "Mobi Home — Shop Billing & Accounts",
   "short_name": "Mobi Home",
   "description": "Billing, inventory, GST & double-entry accounting for mobile phone shops",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f5fc",
   "theme_color": "#0f172a",
+  "categories": ["business", "finance", "productivity"],
   "icons": [
     {
       "src": "/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New Sale",
+      "short_name": "Sell",
+      "url": "/sales/new",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Buy Stock",
+      "short_name": "Buy",
+      "url": "/purchases/new",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Money In",
+      "short_name": "Receipt",
+      "url": "/vouchers/receipt",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Repair Jobs",
+      "short_name": "Repairs",
+      "url": "/repairs",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
     }
   ]
 }

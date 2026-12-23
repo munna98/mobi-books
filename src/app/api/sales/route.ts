@@ -56,6 +56,7 @@ export async function POST(req: NextRequest) {
             itemMasterId: String(body.exchange.itemMasterId ?? ""),
             imei: String(body.exchange.imei ?? ""),
             imei2: body.exchange.imei2 ? String(body.exchange.imei2) : undefined,
+            color: body.exchange.color ? String(body.exchange.color) : undefined,
             valuationPaise: rupeesToPaise(String(body.exchange.valuationRupees)),
             conditionNotes: body.exchange.conditionNotes
               ? String(body.exchange.conditionNotes)

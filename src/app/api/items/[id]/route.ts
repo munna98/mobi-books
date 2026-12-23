@@ -79,3 +79,70 @@ export async function PATCH(
     );
   }
 }
+
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const existing = await prisma.itemMaster.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: {
+            phoneUnits: true,
+            purchaseLines: true,
+            saleLines: true,
+            stockMovements: true,
+            repairParts: true,
+            refurbParts: true,
+          },
+        },
+      },
+    });
+    if (!existing) {
+      return jsonError("Item not found.", 404);
+    }
+
+    const inStockPhones = await prisma.phoneUnit.count({
+      where: { itemMasterId: id, status: "IN_STOCK" },
+    });
+    if (existing.stockQty > 0 || inStockPhones > 0) {
+      return jsonError("Cannot delete item while stock is on hand.");
+    }
+
+    const hasRefs =
+      existing._count.phoneUnits +
+        existing._count.purchaseLines +
+        existing._count.saleLines +
+        existing._count.stockMovements +
+        existing._count.repairParts +
+        existing._count.refurbParts >
+      0;
+
+    if (hasRefs) {
+      await prisma.itemMaster.update({
+        where: { id },
+        data: { isActive: false },
+      });
+      return jsonOk({
+        deleted: true,
+        archived: true,
+        message: `Archived "${existing.name}" (used in past transactions).`,
+      });
+    }
+
+    await prisma.itemMaster.delete({ where: { id } });
+    return jsonOk({
+      deleted: true,
+      archived: false,
+      message: `Deleted "${existing.name}".`,
+    });
+  } catch (err) {
+    return jsonError(
+      err instanceof Error ? err.message : "Failed to delete item",
+      400
+    );
+  }
+}

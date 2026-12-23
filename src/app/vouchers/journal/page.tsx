@@ -141,7 +141,7 @@ export default function JournalPage() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-base">New Journal Entry</CardTitle>
-          <Badge variant={isBalanced ? "default" : "destructive"}>
+          <Badge variant={isBalanced ? "success" : "destructive"}>
             {isBalanced ? "Balanced" : "Unbalanced"}
           </Badge>
         </CardHeader>

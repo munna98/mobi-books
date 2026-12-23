@@ -31,6 +31,7 @@ interface Item {
 interface InStockPhone {
   id: string;
   imei: string;
+  color: string | null;
   itemMasterId: string;
   purchaseCostPaise: string;
   itemMaster: { name: string; gstRateBps: number };
@@ -209,9 +210,10 @@ export default function DebitNotePage() {
                   searchPlaceholder="Search IMEI or model..."
                   options={inStockPhones.map((p) => ({
                     value: p.id,
-                    label: `${p.imei} — ${p.itemMaster.name} (₹${(
+                    label: `${p.imei} — ${p.itemMaster.name}${p.color ? ` · ${p.color}` : ""} (₹${(
                       Number(p.purchaseCostPaise) / 100
                     ).toFixed(2)})`,
+                    keywords: `${p.imei} ${p.itemMaster.name} ${p.color ?? ""}`,
                   }))}
                   required
                 />

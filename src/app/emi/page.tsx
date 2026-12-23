@@ -251,7 +251,7 @@ export default function EmiSettlementPage() {
                   <TableCell className="text-right">{fmt(r.receivedPaise)}</TableCell>
                   <TableCell className="text-right">{fmt(r.chargesPaise)}</TableCell>
                   <TableCell>
-                    <Badge variant={r.isSettled ? "default" : "secondary"}>
+                    <Badge variant={r.isSettled ? "success" : "warning"}>
                       {r.isSettled ? "Settled" : "Pending"}
                     </Badge>
                   </TableCell>

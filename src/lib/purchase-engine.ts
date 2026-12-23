@@ -9,6 +9,7 @@ export interface SupplierPurchaseLineInput {
   unitPricePaise: bigint; // Taxable base per unit
   imei?: string;
   imei2?: string;
+  color?: string;
 }
 
 export interface SupplierPurchaseInput {
@@ -25,6 +26,7 @@ export interface WalkInUsedPhoneLine {
   itemMasterId: string;
   imei: string;
   imei2?: string;
+  color?: string;
   purchaseCostPaise: bigint;
   conditionNotes?: string;
 }
@@ -35,6 +37,7 @@ export interface WalkInUsedPhoneInput {
   itemMasterId?: string;
   imei?: string;
   imei2?: string;
+  color?: string;
   purchaseCostPaise?: bigint;
   conditionNotes?: string;
   // Bulk lot field
@@ -119,6 +122,7 @@ export async function postSupplierPurchase(
       totalPaise: bigint;
       imei?: string;
       imei2?: string;
+      color?: string;
     }> = [];
 
     for (const line of input.lines) {
@@ -186,6 +190,7 @@ export async function postSupplierPurchase(
         totalPaise: lineTotal,
         imei: line.imei?.trim(),
         imei2: line.imei2?.trim(),
+        color: line.color?.trim(),
       });
     }
 
@@ -291,6 +296,7 @@ export async function postSupplierPurchase(
           data: {
             imei: pl.imei,
             imei2: pl.imei2 ?? null,
+            color: pl.color || null,
             itemMasterId: pl.itemMasterId,
             itemType: pl.itemType,
             status: "IN_STOCK",
@@ -365,6 +371,7 @@ export async function postWalkInUsedPhonePurchase(
             itemMasterId: input.itemMasterId,
             imei: input.imei,
             imei2: input.imei2,
+            color: input.color,
             purchaseCostPaise: input.purchaseCostPaise,
             conditionNotes: input.conditionNotes,
           },
@@ -462,6 +469,7 @@ export async function postWalkInUsedPhonePurchase(
         data: {
           imei,
           imei2: p.imei2?.trim() || null,
+          color: p.color?.trim() || null,
           itemMasterId: item.id,
           itemType: "USED_PHONE",
           status: "IN_STOCK",

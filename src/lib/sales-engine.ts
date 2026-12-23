@@ -21,6 +21,7 @@ export interface ExchangeInput {
   itemMasterId: string; // USED_PHONE item master
   imei: string;
   imei2?: string;
+  color?: string;
   valuationPaise: bigint;
   conditionNotes?: string;
 }
@@ -437,6 +438,7 @@ export async function postSalesInvoice(
         data: {
           imei: input.exchange.imei.trim(),
           imei2: input.exchange.imei2?.trim() || null,
+          color: input.exchange.color?.trim() || null,
           itemMasterId: input.exchange.itemMasterId,
           itemType: "USED_PHONE",
           status: "IN_STOCK",

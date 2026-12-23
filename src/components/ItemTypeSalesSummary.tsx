@@ -175,7 +175,7 @@ export function ItemTypeSalesSummary({
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <CardTitle>{title}</CardTitle>
-        <Link href="/reports">
+        <Link href="/reports/sales">
           <Button variant="link" size="sm" className="px-0">
             Full Report
           </Button>

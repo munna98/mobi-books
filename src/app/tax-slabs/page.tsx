@@ -14,7 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ArrowRightLeft, Check, Pencil, Plus, X } from "lucide-react";
+import { ArrowRightLeft, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { formatEnumLabel } from "@/lib/utils";
 
 type TaxScheme = "NORMAL" | "MARGIN_SCHEME" | "EXEMPT";
@@ -50,6 +50,10 @@ export default function TaxSlabsPage() {
   const [editScheme, setEditScheme] = useState<TaxScheme>("NORMAL");
   const [editRatePercent, setEditRatePercent] = useState("");
   const [editSaving, setEditSaving] = useState(false);
+
+  // Inline delete confirmation
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteSaving, setDeleteSaving] = useState(false);
 
   // Bulk migrate
   const [fromSlabId, setFromSlabId] = useState("");
@@ -108,6 +112,7 @@ export default function TaxSlabsPage() {
   }
 
   function startEdit(slab: TaxSlab) {
+    setDeletingId(null);
     setEditingId(slab.id);
     setEditName(slab.name);
     setEditScheme(slab.scheme);
@@ -154,6 +159,27 @@ export default function TaxSlabsPage() {
     });
     if (res.ok) {
       await loadSlabs();
+    }
+  }
+
+  async function handleDelete(id: string) {
+    setDeleteSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await fetch(`/api/tax-slabs?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to delete tax slab");
+      } else {
+        setDeletingId(null);
+        setSuccess(data.message || "Tax slab deleted.");
+        await loadSlabs();
+      }
+    } finally {
+      setDeleteSaving(false);
     }
   }
 
@@ -431,7 +457,7 @@ export default function TaxSlabsPage() {
                         className="cursor-pointer"
                         title="Click to toggle active status"
                       >
-                        <Badge variant={slab.isActive ? "default" : "secondary"}>
+                        <Badge variant={slab.isActive ? "success" : "neutral"}>
                           {slab.isActive ? "Active" : "Inactive"}
                         </Badge>
                       </button>
@@ -459,16 +485,58 @@ export default function TaxSlabsPage() {
                             <X className="w-4 h-4 text-slate-500" />
                           </Button>
                         </div>
+                      ) : deletingId === slab.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <span className="text-xs text-red-600 font-medium mr-1">
+                            Delete?
+                          </span>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={deleteSaving}
+                            onClick={() => handleDelete(slab.id)}
+                            title="Confirm delete"
+                          >
+                            <Check className="w-4 h-4 text-red-600" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={deleteSaving}
+                            onClick={() => setDeletingId(null)}
+                            title="Cancel"
+                          >
+                            <X className="w-4 h-4 text-slate-500" />
+                          </Button>
+                        </div>
                       ) : (
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => startEdit(slab)}
-                          title="Edit slab rate or scheme"
-                        >
-                          <Pencil className="w-4 h-4 text-slate-500" />
-                        </Button>
+                        <div className="inline-flex gap-1">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => startEdit(slab)}
+                            title="Edit slab rate or scheme"
+                          >
+                            <Pencil className="w-4 h-4 text-slate-500" />
+                          </Button>
+                          {!slab.isSystem && (
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => {
+                                setEditingId(null);
+                                setDeletingId(slab.id);
+                              }}
+                              title="Delete slab"
+                            >
+                              <Trash2 className="w-4 h-4 text-red-500" />
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </TableCell>
                   </TableRow>

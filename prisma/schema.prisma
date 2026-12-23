@@ -121,7 +121,7 @@ model Party {
   partyType     PartyType
   phone         String?
   gstin         String?
-  stateCode     String    @default("27")
+  stateCode     String    @default("32")
   address       String?
   idProofType   String?
   idProofNumber String?
@@ -161,6 +161,7 @@ model Voucher {
   referenceNo   String?
   narration     String?
   totalPaise    BigInt
+  taxPostedAt   DateTime?
   createdAt     DateTime    @default(now())
 
   party               Party?               @relation(fields: [partyId], references: [id])
@@ -280,6 +281,7 @@ model PhoneUnit {
   id                String     @id @default(cuid())
   imei              String     @unique
   imei2             String?
+  color             String?
   itemMasterId      String
   itemType          ItemType   // NEW_PHONE or USED_PHONE
   status            ImeiStatus @default(IN_STOCK)

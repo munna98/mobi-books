@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { CameraImeiScanner } from "@/components/CameraImeiScanner";
+import { QuickCreatePartyModal } from "@/components/QuickCreatePartyModal";
 import {
   PhoneCatalogQuickPick,
   CreatedCatalogItem,
@@ -41,11 +42,13 @@ interface SupplierLine {
   quantity: string;
   unitPriceRupees: string;
   imei: string;
+  color: string;
 }
 
 interface WalkInPhoneLine {
   itemMasterId: string;
   imei: string;
+  color: string;
   purchaseCostRupees: string;
   conditionNotes: string;
 }
@@ -66,7 +69,7 @@ export default function NewPurchasePage() {
   const [cashBankAccountId, setCashBankAccountId] = useState("");
   const [referenceNo, setReferenceNo] = useState("");
   const [lines, setLines] = useState<SupplierLine[]>([
-    { itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "" },
+    { itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "", color: "" },
   ]);
 
   // Bulk IMEI paste helper (Supplier tab)
@@ -77,7 +80,7 @@ export default function NewPurchasePage() {
 
   // Walk-in Used Phone (single or bulk lot)
   const [walkInPhones, setWalkInPhones] = useState<WalkInPhoneLine[]>([
-    { itemMasterId: "", imei: "", purchaseCostRupees: "", conditionNotes: "" },
+    { itemMasterId: "", imei: "", color: "", purchaseCostRupees: "", conditionNotes: "" },
   ]);
   const [usedPaymentAccountId, setUsedPaymentAccountId] = useState("");
   const [sellerName, setSellerName] = useState("");
@@ -106,6 +109,7 @@ export default function NewPurchasePage() {
           {
             itemMasterId: firstUsed.id,
             imei: "",
+            color: "",
             purchaseCostRupees: "",
             conditionNotes: "",
           },
@@ -169,6 +173,7 @@ export default function NewPurchasePage() {
       quantity: "1",
       unitPriceRupees: bulkUnitPrice,
       imei,
+      color: "",
     }));
 
     setLines((prev) => {
@@ -204,7 +209,7 @@ export default function NewPurchasePage() {
       } else {
         setSuccessMsg(`Posted ${data.voucher.voucherNumber} and updated stock.`);
         setReferenceNo("");
-        setLines([{ itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "" }]);
+        setLines([{ itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "", color: "" }]);
       }
     } finally {
       setSubmitting(false);
@@ -244,7 +249,7 @@ export default function NewPurchasePage() {
         );
         const defaultUsedId = usedPhoneItems[0]?.id ?? "";
         setWalkInPhones([
-          { itemMasterId: defaultUsedId, imei: "", purchaseCostRupees: "", conditionNotes: "" },
+          { itemMasterId: defaultUsedId, imei: "", color: "", purchaseCostRupees: "", conditionNotes: "" },
         ]);
         setSellerName("");
         setSellerPhone("");
@@ -267,15 +272,15 @@ export default function NewPurchasePage() {
           </p>
         </div>
         {isWalkIn ? (
-          <Badge className="bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-100 px-3 py-1">
+          <Badge variant="warning" className="px-3 py-1">
             Walk-in Used · 0% ITC
           </Badge>
         ) : supplierId ? (
-          <Badge className="bg-sky-100 text-sky-900 border border-sky-300 hover:bg-sky-100 px-3 py-1">
+          <Badge variant="info" className="px-3 py-1">
             Supplier Purchase · GST
           </Badge>
         ) : (
-          <Badge variant="outline" className="text-slate-600 bg-slate-50 px-3 py-1">
+          <Badge variant="neutral" className="px-3 py-1">
             Select Seller / Supplier
           </Badge>
         )}
@@ -307,29 +312,45 @@ export default function NewPurchasePage() {
           </div>
           <div className="md:col-span-2">
             <Label>Buying From</Label>
-            <SearchableSelect
-              className="h-10"
-              value={sourceId}
-              onValueChange={(val) => {
-                setError(null);
-                setSuccessMsg(null);
-                setSourceId(val);
-              }}
-              placeholder="-- Select Supplier or Walk-in Seller --"
-              searchPlaceholder="Search supplier or type 'walk-in'..."
-              options={[
-                {
-                  value: "__walkin__",
-                  label: "Walk-in Seller (Old Phone + KYC)",
-                  keywords: "walkin walk-in customer old phone used kyc",
-                },
-                ...suppliers.map((s) => ({
-                  value: s.id,
-                  label: `${s.name} (State ${s.stateCode})`,
-                  keywords: `${s.name} supplier dealer`,
-                })),
-              ]}
-            />
+            <div className="flex gap-2 items-center">
+              <div className="flex-1 min-w-0">
+                <SearchableSelect
+                  className="h-10"
+                  value={sourceId}
+                  onValueChange={(val) => {
+                    setError(null);
+                    setSuccessMsg(null);
+                    setSourceId(val);
+                  }}
+                  placeholder="-- Select Supplier or Walk-in Seller --"
+                  searchPlaceholder="Search supplier or type 'walk-in'..."
+                  options={[
+                    {
+                      value: "__walkin__",
+                      label: "Walk-in Seller (Old Phone + KYC)",
+                      keywords: "walkin walk-in customer old phone used kyc",
+                    },
+                    ...suppliers.map((s) => ({
+                      value: s.id,
+                      label: `${s.name} (State ${s.stateCode})`,
+                      keywords: `${s.name} supplier dealer`,
+                    })),
+                  ]}
+                />
+              </div>
+              <QuickCreatePartyModal
+                partyType="SUPPLIER"
+                buttonLabel="New Supplier"
+                onCreated={(party) => {
+                  setSuppliers((prev) =>
+                    [...prev, party].sort((a, b) => a.name.localeCompare(b.name))
+                  );
+                  setError(null);
+                  setSuccessMsg(null);
+                  setSourceId(party.id);
+                }}
+              />
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -433,6 +454,7 @@ export default function NewPurchasePage() {
                               quantity: "1",
                               unitPriceRupees: "",
                               imei: "",
+                              color: "",
                             },
                           ];
                         });
@@ -502,7 +524,7 @@ export default function NewPurchasePage() {
                       key={idx}
                       className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end border p-2.5 rounded-md bg-slate-50"
                     >
-                      <div className="md:col-span-4">
+                      <div className="md:col-span-3">
                         <Label className="text-xs">Item</Label>
                         <SearchableSelect
                           className="h-9"
@@ -524,12 +546,24 @@ export default function NewPurchasePage() {
                           searchPlaceholder="Search item..."
                           options={supplierItems.map((it) => ({
                             value: it.id,
-                            label: `${it.name} (${
+                            label: `${it.name} · ${
                               it.itemType === "USED_PHONE"
-                                ? "USED, 0% ITC"
-                                : `${it.itemType}, ${(it.gstRateBps / 100).toFixed(0)}% GST`
-                            })`,
+                                ? "0% ITC"
+                                : `${(it.gstRateBps / 100).toFixed(0)}% GST`
+                            }`,
                             keywords: `${it.name} ${it.itemType}`,
+                            badge:
+                              it.itemType === "NEW_PHONE"
+                                ? "New"
+                                : it.itemType === "USED_PHONE"
+                                  ? "Used"
+                                  : "Accessory",
+                            badgeVariant:
+                              it.itemType === "NEW_PHONE"
+                                ? "info"
+                                : it.itemType === "USED_PHONE"
+                                  ? "warning"
+                                  : "neutral",
                           }))}
                           required
                         />
@@ -567,6 +601,22 @@ export default function NewPurchasePage() {
                         </div>
                       </div>
                       <div className="md:col-span-2">
+                        <Label className="text-xs">Color</Label>
+                        <Input
+                          className="h-9"
+                          value={line.color}
+                          disabled={!isPhone}
+                          placeholder={isPhone ? "e.g. Black" : "—"}
+                          onChange={(e) =>
+                            setLines((prev) =>
+                              prev.map((l, i) =>
+                                i === idx ? { ...l, color: e.target.value } : l
+                              )
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="md:col-span-1">
                         <Label className="text-xs">Qty</Label>
                         <Input
                           type="number"
@@ -631,7 +681,7 @@ export default function NewPurchasePage() {
                   onClick={() =>
                     setLines((prev) => [
                       ...prev,
-                      { itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "" },
+                      { itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "", color: "" },
                     ])
                   }
                 >
@@ -767,6 +817,7 @@ export default function NewPurchasePage() {
                           {
                             itemMasterId: created.id,
                             imei: "",
+                            color: "",
                             purchaseCostRupees: "",
                             conditionNotes: "",
                           },
@@ -780,7 +831,7 @@ export default function NewPurchasePage() {
                     key={idx}
                     className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end border p-2.5 rounded-md bg-slate-50"
                   >
-                    <div className="md:col-span-4">
+                    <div className="md:col-span-3">
                       <Label className="text-xs">Used Phone Model</Label>
                       <SearchableSelect
                         className="h-9"
@@ -797,6 +848,8 @@ export default function NewPurchasePage() {
                         options={usedPhoneItems.map((it) => ({
                           value: it.id,
                           label: it.name,
+                          badge: "Used",
+                          badgeVariant: "warning",
                         }))}
                         required
                       />
@@ -829,6 +882,21 @@ export default function NewPurchasePage() {
                       </div>
                     </div>
                     <div className="md:col-span-2">
+                      <Label className="text-xs">Color</Label>
+                      <Input
+                        className="h-9"
+                        value={p.color}
+                        placeholder="e.g. Black"
+                        onChange={(e) =>
+                          setWalkInPhones((prev) =>
+                            prev.map((x, i) =>
+                              i === idx ? { ...x, color: e.target.value } : x
+                            )
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="md:col-span-2">
                       <Label className="text-xs">Buy Price (₹)</Label>
                       <Input
                         type="number"
@@ -848,7 +916,7 @@ export default function NewPurchasePage() {
                         required
                       />
                     </div>
-                    <div className="md:col-span-2">
+                    <div className="md:col-span-1">
                       <Label className="text-xs">Notes</Label>
                       <Input
                         className="h-9"
@@ -888,6 +956,7 @@ export default function NewPurchasePage() {
                       {
                         itemMasterId: usedPhoneItems[0]?.id ?? "",
                         imei: "",
+                        color: "",
                         purchaseCostRupees: "",
                         conditionNotes: "",
                       },

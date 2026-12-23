@@ -5,6 +5,46 @@ import { postVoucher } from "@/lib/voucher-engine";
 import { rupeesToPaise } from "@/lib/money";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
+export async function GET(req: NextRequest) {
+  try {
+    const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
+    const voucherType = req.nextUrl.searchParams.get("voucherType") as VoucherType | null;
+    const taxStatus = req.nextUrl.searchParams.get("taxStatus"); // "POSTED" | "UNPOSTED" | null
+
+    const vouchers = await prisma.voucher.findMany({
+      where: {
+        ...(voucherType ? { voucherType } : {}),
+        ...(taxStatus === "POSTED"
+          ? { taxPostedAt: { not: null } }
+          : taxStatus === "UNPOSTED"
+            ? { taxPostedAt: null }
+            : {}),
+        ...(q
+          ? {
+              OR: [
+                { voucherNumber: { contains: q, mode: "insensitive" } },
+                { referenceNo: { contains: q, mode: "insensitive" } },
+                { party: { name: { contains: q, mode: "insensitive" } } },
+              ],
+            }
+          : {}),
+      },
+      include: {
+        party: { select: { id: true, name: true, partyType: true } },
+      },
+      orderBy: [{ voucherDate: "desc" }, { createdAt: "desc" }],
+      take: 50,
+    });
+
+    return jsonOk({ vouchers });
+  } catch (err) {
+    return jsonError(
+      err instanceof Error ? err.message : "Failed to load vouchers",
+      500
+    );
+  }
+}
+
 function parseDate(dateStr: string): Date {
   const d = new Date(`${dateStr}T00:00:00.000Z`);
   if (Number.isNaN(d.getTime())) {

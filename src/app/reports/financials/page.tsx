@@ -1,0 +1,134 @@
+"use client";
+
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  fmtPaise,
+  ReportPageHeader,
+  useBusinessReport,
+} from "@/components/reports/BusinessReportShell";
+
+interface AccountAmountRow {
+  code: string;
+  name: string;
+  amountPaise: string;
+}
+
+interface FinancialsReportData {
+  financials: {
+    pnl: {
+      incomeRows: AccountAmountRow[];
+      expenseRows: AccountAmountRow[];
+      netProfitPaise: string;
+    };
+    balanceSheet: {
+      assetRows: AccountAmountRow[];
+      totalAssetsPaise: string;
+      liabilityRows: AccountAmountRow[];
+      equityRows: AccountAmountRow[];
+      netProfitPaise: string;
+      totalLiabilitiesAndEquityPaise: string;
+      differencePaise: string;
+    };
+  };
+}
+
+export default function FinancialsReportPage() {
+  const { data, loading, load } = useBusinessReport<FinancialsReportData>("financials");
+
+  return (
+    <div className="space-y-6">
+      <ReportPageHeader
+        title="P&L & Balance Sheet"
+        description="Profit & Loss statement and Balance Sheet from posted ledger balances."
+        onApply={load}
+        loading={loading}
+      />
+
+      {data && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Profit &amp; Loss</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <div className="font-semibold text-slate-700">Income</div>
+              {data.financials.pnl.incomeRows.map((r) => (
+                <div key={r.code} className="flex justify-between">
+                  <span>{r.name}</span>
+                  <span className="tabular-nums">{fmtPaise(r.amountPaise)}</span>
+                </div>
+              ))}
+              <div className="font-semibold text-slate-700 pt-2">Expenses</div>
+              {data.financials.pnl.expenseRows.map((r) => (
+                <div key={r.code} className="flex justify-between">
+                  <span>{r.name}</span>
+                  <span className="tabular-nums">{fmtPaise(r.amountPaise)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between border-t pt-2 font-bold text-base">
+                <span>Net Profit / (Loss)</span>
+                <span className="tabular-nums">{fmtPaise(data.financials.pnl.netProfitPaise)}</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="text-base">Balance Sheet</CardTitle>
+              <Badge
+                variant={
+                  BigInt(data.financials.balanceSheet.differencePaise) === 0n
+                    ? "success"
+                    : "destructive"
+                }
+              >
+                Diff: {fmtPaise(data.financials.balanceSheet.differencePaise)}
+              </Badge>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <div className="font-semibold text-slate-700">Assets</div>
+              {data.financials.balanceSheet.assetRows.map((r) => (
+                <div key={r.code} className="flex justify-between">
+                  <span>{r.name}</span>
+                  <span className="tabular-nums">{fmtPaise(r.amountPaise)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between font-bold border-t pt-1">
+                <span>Total Assets</span>
+                <span className="tabular-nums">
+                  {fmtPaise(data.financials.balanceSheet.totalAssetsPaise)}
+                </span>
+              </div>
+              <div className="font-semibold text-slate-700 pt-2">Liabilities &amp; Equity</div>
+              {data.financials.balanceSheet.liabilityRows.map((r) => (
+                <div key={r.code} className="flex justify-between">
+                  <span>{r.name}</span>
+                  <span className="tabular-nums">{fmtPaise(r.amountPaise)}</span>
+                </div>
+              ))}
+              {data.financials.balanceSheet.equityRows.map((r) => (
+                <div key={r.code} className="flex justify-between">
+                  <span>{r.name}</span>
+                  <span className="tabular-nums">{fmtPaise(r.amountPaise)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between">
+                <span>Current Period Profit</span>
+                <span className="tabular-nums">
+                  {fmtPaise(data.financials.balanceSheet.netProfitPaise)}
+                </span>
+              </div>
+              <div className="flex justify-between font-bold border-t pt-1">
+                <span>Total Liabilities &amp; Equity</span>
+                <span className="tabular-nums">
+                  {fmtPaise(data.financials.balanceSheet.totalLiabilitiesAndEquityPaise)}
+                </span>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

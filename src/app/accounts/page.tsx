@@ -22,6 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Check, Pencil, Trash2, X } from "lucide-react";
 
 interface Account {
   id: string;
@@ -49,7 +50,20 @@ export default function AccountsPage() {
   const [accountType, setAccountType] = useState("EXPENSE");
   const [subGroup, setSubGroup] = useState("INDIRECT_EXPENSE");
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Inline edit state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editCode, setEditCode] = useState("");
+  const [editName, setEditName] = useState("");
+  const [editAccountType, setEditAccountType] = useState("EXPENSE");
+  const [editSubGroup, setEditSubGroup] = useState("INDIRECT_EXPENSE");
+  const [editSaving, setEditSaving] = useState(false);
+
+  // Inline delete confirmation state
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteSaving, setDeleteSaving] = useState(false);
 
   async function loadAccounts() {
     const res = await fetch("/api/accounts");
@@ -64,6 +78,7 @@ export default function AccountsPage() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setSuccess(null);
     setSaving(true);
     try {
       const res = await fetch("/api/accounts", {
@@ -77,10 +92,67 @@ export default function AccountsPage() {
       } else {
         setCode("");
         setName("");
+        setSuccess(`Added account: ${data.account.name}`);
         await loadAccounts();
       }
     } finally {
       setSaving(false);
+    }
+  }
+
+  function startEdit(acc: Account) {
+    setDeletingId(null);
+    setEditingId(acc.id);
+    setEditCode(acc.code);
+    setEditName(acc.name);
+    setEditAccountType(acc.accountType);
+    setEditSubGroup(acc.subGroup);
+  }
+
+  async function saveEdit(id: string) {
+    setEditSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await fetch(`/api/accounts/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: editCode,
+          name: editName,
+          accountType: editAccountType,
+          subGroup: editSubGroup,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update account");
+      } else {
+        setEditingId(null);
+        setSuccess(`Updated ${data.account.name}`);
+        await loadAccounts();
+      }
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    setDeleteSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await fetch(`/api/accounts/${id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to delete account");
+      } else {
+        setDeletingId(null);
+        setSuccess(data.message || "Account deleted.");
+        await loadAccounts();
+      }
+    } finally {
+      setDeleteSaving(false);
     }
   }
 
@@ -169,6 +241,7 @@ export default function AccountsPage() {
                 {saving ? "Saving..." : "Add Account"}
               </Button>
               {error && <span className="text-sm text-red-600">{error}</span>}
+              {success && <span className="text-sm text-emerald-700">{success}</span>}
             </div>
           </form>
         </CardContent>
@@ -200,23 +273,159 @@ export default function AccountsPage() {
                 <TableHead>Type</TableHead>
                 <TableHead>Sub-Group</TableHead>
                 <TableHead>Flags</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map((acc) => (
-                <TableRow key={acc.id}>
-                  <TableCell className="font-mono text-xs">{acc.code}</TableCell>
-                  <TableCell className="font-medium">{acc.name}</TableCell>
-                  <TableCell>{acc.accountType}</TableCell>
-                  <TableCell className="text-xs text-slate-600">
-                    {formatEnumLabel(acc.subGroup)}
-                  </TableCell>
-                  <TableCell className="space-x-1">
-                    {acc.isSystem && <Badge variant="secondary">System</Badge>}
-                    {acc.isPartyControl && <Badge variant="outline">Party Control</Badge>}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {filtered.map((acc) => {
+                const isLocked = acc.isSystem || acc.isPartyControl;
+                const isEditing = editingId === acc.id;
+                return (
+                  <TableRow key={acc.id}>
+                    <TableCell className="font-mono text-xs">
+                      {isEditing ? (
+                        <Input
+                          className="h-8 w-24 font-mono text-xs"
+                          value={editCode}
+                          onChange={(e) => setEditCode(e.target.value)}
+                        />
+                      ) : (
+                        acc.code
+                      )}
+                    </TableCell>
+                    <TableCell className="font-medium">
+                      {isEditing ? (
+                        <Input
+                          className="h-8 min-w-[160px]"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                        />
+                      ) : (
+                        acc.name
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {isEditing ? (
+                        <select
+                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                          value={editAccountType}
+                          onChange={(e) => {
+                            const nextType = e.target.value;
+                            setEditAccountType(nextType);
+                            setEditSubGroup(SUB_GROUPS[nextType][0]);
+                          }}
+                        >
+                          {Object.keys(SUB_GROUPS).map((t) => (
+                            <option key={t} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        acc.accountType
+                      )}
+                    </TableCell>
+                    <TableCell className="text-xs text-slate-600">
+                      {isEditing ? (
+                        <select
+                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                          value={editSubGroup}
+                          onChange={(e) => setEditSubGroup(e.target.value)}
+                        >
+                          {(SUB_GROUPS[editAccountType] ?? []).map((sg) => (
+                            <option key={sg} value={sg}>
+                              {formatEnumLabel(sg)}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        formatEnumLabel(acc.subGroup)
+                      )}
+                    </TableCell>
+                    <TableCell className="space-x-1">
+                      {acc.isSystem && <Badge variant="secondary">System</Badge>}
+                      {acc.isPartyControl && <Badge variant="outline">Party Control</Badge>}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {isLocked ? (
+                        <span className="text-xs text-slate-400">Locked</span>
+                      ) : isEditing ? (
+                        <div className="inline-flex gap-1">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={editSaving}
+                            onClick={() => saveEdit(acc.id)}
+                            title="Save"
+                          >
+                            <Check className="w-4 h-4 text-emerald-600" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => setEditingId(null)}
+                            title="Cancel"
+                          >
+                            <X className="w-4 h-4 text-slate-500" />
+                          </Button>
+                        </div>
+                      ) : deletingId === acc.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <span className="text-xs text-red-600 font-medium mr-1">
+                            Delete?
+                          </span>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={deleteSaving}
+                            onClick={() => handleDelete(acc.id)}
+                            title="Confirm delete"
+                          >
+                            <Check className="w-4 h-4 text-red-600" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={deleteSaving}
+                            onClick={() => setDeletingId(null)}
+                            title="Cancel"
+                          >
+                            <X className="w-4 h-4 text-slate-500" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex gap-1">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => startEdit(acc)}
+                            title="Edit account"
+                          >
+                            <Pencil className="w-4 h-4 text-slate-500" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditingId(null);
+                              setDeletingId(acc.id);
+                            }}
+                            title="Delete account"
+                          >
+                            <Trash2 className="w-4 h-4 text-red-500" />
+                          </Button>
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </CardContent>

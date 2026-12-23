@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +22,7 @@ interface PhoneUnitRow {
   id: string;
   imei: string;
   imei2: string | null;
+  color: string | null;
   itemType: string;
   status: string;
   purchaseCostPaise: string;
@@ -121,6 +123,7 @@ export default function StockPage() {
       return (
         u.imei.toLowerCase().includes(q) ||
         (u.imei2?.toLowerCase().includes(q) ?? false) ||
+        (u.color?.toLowerCase().includes(q) ?? false) ||
         u.itemMaster.name.toLowerCase().includes(q)
       );
     });
@@ -271,6 +274,7 @@ export default function StockPage() {
                   <TableRow>
                     <TableHead>IMEI</TableHead>
                     <TableHead>Model</TableHead>
+                    <TableHead>Color</TableHead>
                     <TableHead>Type</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Purchase Bill</TableHead>
@@ -280,7 +284,7 @@ export default function StockPage() {
                 <TableBody>
                   {filteredUnits.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center text-slate-500 py-6">
+                      <TableCell colSpan={7} className="text-center text-slate-500 py-6">
                         No phones matching filter.
                       </TableCell>
                     </TableRow>
@@ -292,21 +296,33 @@ export default function StockPage() {
                         <TableRow key={u.id}>
                           <TableCell className="font-mono text-xs">{u.imei}</TableCell>
                           <TableCell className="font-medium">{u.itemMaster.name}</TableCell>
+                          <TableCell className="text-slate-600">{u.color || "—"}</TableCell>
                           <TableCell>
-                            <Badge variant="outline">
+                            <Badge variant={u.itemType === "NEW_PHONE" ? "info" : "warning"}>
                               {u.itemType === "NEW_PHONE" ? "New" : "Used"}
                             </Badge>
                           </TableCell>
                           <TableCell>
                             <Badge
-                              variant={u.status === "IN_STOCK" ? "default" : "secondary"}
+                              variant={
+                                u.status === "IN_STOCK"
+                                  ? "success"
+                                  : u.status === "SOLD"
+                                    ? "neutral"
+                                    : "warning"
+                              }
                             >
                               {formatEnumLabel(u.status)}
                             </Badge>
                           </TableCell>
                           <TableCell className="font-mono text-xs">
-                            {u.purchaseVoucher.voucherNumber} (
-                            {u.purchaseVoucher.voucherDate.slice(0, 10)})
+                            <Link
+                              href={`/vouchers/${encodeURIComponent(u.purchaseVoucher.voucherNumber)}`}
+                              className="text-sky-700 hover:underline"
+                            >
+                              {u.purchaseVoucher.voucherNumber}
+                            </Link>{" "}
+                            ({u.purchaseVoucher.voucherDate.slice(0, 10)})
                           </TableCell>
                           <TableCell className="text-right font-semibold">
                             {fmt(totalCost)}
@@ -381,7 +397,7 @@ export default function StockPage() {
                             {a.sku || "—"} {a.barcode ? `/ ${a.barcode}` : ""}
                           </TableCell>
                           <TableCell className="text-right font-semibold">
-                            <Badge variant={a.stockQty > 0 ? "default" : "secondary"}>
+                            <Badge variant={a.stockQty > 0 ? "success" : "neutral"}>
                               {a.stockQty} pcs
                             </Badge>
                           </TableCell>

@@ -74,15 +74,16 @@ export function CameraImeiScanner({
       <Button
         type="button"
         variant="outline"
-        size="sm"
-        className="h-10"
+        size="icon"
+        className="h-9 w-9 shrink-0"
+        title={open ? "Close Camera" : "Scan IMEI / Barcode"}
+        aria-label={open ? "Close Camera" : "Scan IMEI / Barcode"}
         onClick={() => {
           setStatus(null);
           setOpen((v) => !v);
         }}
       >
-        {open ? <X className="w-4 h-4 mr-1" /> : <Camera className="w-4 h-4 mr-1" />}
-        {open ? "Close Camera" : "Scan IMEI"}
+        {open ? <X className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
       </Button>
       {open && (
         <div className="mt-2 border rounded-lg p-2 bg-black text-white space-y-1">

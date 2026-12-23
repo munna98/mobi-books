@@ -88,7 +88,7 @@ export default function TrialBalancePage() {
             {loading ? "Loading..." : "Refresh"}
           </Button>
           {tb && (
-            <Badge variant={isZero ? "default" : "destructive"} className="ml-auto">
+            <Badge variant={isZero ? "success" : "destructive"} className="ml-auto">
               {isZero ? "Net Difference: ₹0.00 (Balanced)" : "Mismatch Detected"}
             </Badge>
           )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -156,7 +157,12 @@ export default function DayBookPage() {
               <div key={v.id} className="border rounded-md overflow-hidden">
                 <div className="bg-slate-100 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-semibold">{v.voucherNumber}</span>
+                    <Link
+                      href={`/vouchers/${encodeURIComponent(v.voucherNumber)}`}
+                      className="font-mono font-semibold text-sky-700 hover:underline"
+                    >
+                      {v.voucherNumber}
+                    </Link>
                     <Badge variant="outline">{formatEnumLabel(v.voucherType)}</Badge>
                     <span className="text-slate-600">{v.voucherDate.slice(0, 10)}</span>
                     {v.party && <span className="font-medium">• {v.party.name}</span>}

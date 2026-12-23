@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { Plus, Search, Trash2, CheckCircle2 } from "lucide-react";
 import { CameraImeiScanner } from "@/components/CameraImeiScanner";
+import { QuickCreatePartyModal } from "@/components/QuickCreatePartyModal";
 import {
   PAYMENT_METHOD_LABELS,
   PaymentMethod,
@@ -33,6 +34,7 @@ interface Item {
 interface InStockPhone {
   id: string;
   imei: string;
+  color: string | null;
   itemMasterId: string;
   itemType: string;
   purchaseCostPaise: string;
@@ -100,6 +102,7 @@ export default function NewSalePage() {
   const [hasExchange, setHasExchange] = useState(false);
   const [exItemMasterId, setExItemMasterId] = useState("");
   const [exImei, setExImei] = useState("");
+  const [exColor, setExColor] = useState("");
   const [exValuationRupees, setExValuationRupees] = useState("");
 
   // EMI
@@ -247,6 +250,7 @@ export default function NewSalePage() {
             ? {
                 itemMasterId: exItemMasterId,
                 imei: exImei,
+                color: exColor || undefined,
                 valuationRupees: exValuationRupees,
               }
             : undefined,
@@ -268,6 +272,7 @@ export default function NewSalePage() {
         setCreditRupees("");
         setHasExchange(false);
         setExImei("");
+        setExColor("");
         setExValuationRupees("");
         setHasEmi(false);
         setEmiRupees("");
@@ -289,19 +294,19 @@ export default function NewSalePage() {
         </div>
         <div className="flex items-center gap-2">
           {selectedLineItems.length === 0 ? (
-            <Badge variant="outline" className="text-slate-600 bg-slate-50 px-3 py-1">
+            <Badge variant="neutral" className="px-3 py-1">
               Auto-detecting bill type
             </Badge>
           ) : invoiceType === "MARGIN_SCHEME" ? (
-            <Badge className="bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-100 px-3 py-1">
+            <Badge variant="warning" className="px-3 py-1">
               Margin Scheme · Used Phone
             </Badge>
           ) : invoiceType === "SERVICE" ? (
-            <Badge className="bg-violet-100 text-violet-900 border border-violet-300 hover:bg-violet-100 px-3 py-1">
+            <Badge variant="secondary" className="px-3 py-1">
               Service / Repair Bill
             </Badge>
           ) : (
-            <Badge className="bg-sky-100 text-sky-900 border border-sky-300 hover:bg-sky-100 px-3 py-1">
+            <Badge variant="info" className="px-3 py-1">
               Standard GST Bill
             </Badge>
           )}
@@ -377,24 +382,38 @@ export default function NewSalePage() {
             </div>
             <div>
               <Label>Customer (optional for cash; required for credit)</Label>
-              <Select
-                value={customerId || "__walkin__"}
-                onValueChange={(v) =>
-                  setCustomerId(v === "__walkin__" || v == null ? "" : v)
-                }
-              >
-                <SelectTrigger className="w-full h-10!">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__walkin__">Walk-in Customer</SelectItem>
-                  {customers.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name} (State {c.stateCode})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="flex gap-2 items-center">
+                <div className="flex-1 min-w-0">
+                  <Select
+                    value={customerId || "__walkin__"}
+                    onValueChange={(v) =>
+                      setCustomerId(v === "__walkin__" || v == null ? "" : v)
+                    }
+                  >
+                    <SelectTrigger className="w-full h-10!">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__walkin__">Walk-in Customer</SelectItem>
+                      {customers.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name} (State {c.stateCode})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <QuickCreatePartyModal
+                  partyType="CUSTOMER"
+                  buttonLabel="New"
+                  onCreated={(party) => {
+                    setCustomers((prev) =>
+                      [...prev, party].sort((a, b) => a.name.localeCompare(b.name))
+                    );
+                    setCustomerId(party.id);
+                  }}
+                />
+              </div>
             </div>
             {invoiceType === "MARGIN_SCHEME" && (
               <div className="md:col-span-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
@@ -491,13 +510,23 @@ export default function NewSalePage() {
                         const incompatible =
                           (otherHasUsed && it.itemType !== "USED_PHONE") ||
                           (otherHasNonUsed && it.itemType === "USED_PHONE");
+                        const badgeVariant =
+                          it.itemType === "NEW_PHONE"
+                            ? "info"
+                            : it.itemType === "USED_PHONE"
+                              ? "warning"
+                              : it.itemType === "SERVICE"
+                                ? "secondary"
+                                : "neutral";
                         return {
                           value: it.id,
                           label: incompatible
-                            ? `${it.name} [${typeLabel}] — Bill separately`
-                            : `${it.name} [${typeLabel}]`,
+                            ? `${it.name} — Bill separately`
+                            : it.name,
                           keywords: `${it.name} ${typeLabel} ${it.itemType}`,
                           disabled: incompatible,
+                          badge: typeLabel,
+                          badgeVariant,
                         };
                       })}
                       required
@@ -520,10 +549,11 @@ export default function NewSalePage() {
                         searchPlaceholder="Search IMEI..."
                         options={matchingImeis.map((u) => ({
                           value: u.imei,
-                          label: `${u.imei} (Cost ₹${(
+                          label: `${u.imei}${u.color ? ` · ${u.color}` : ""} (Cost ₹${(
                             (Number(u.purchaseCostPaise) + Number(u.refurbCostPaise)) /
                             100
                           ).toFixed(0)})`,
+                          keywords: `${u.imei} ${u.color ?? ""}`,
                         }))}
                         required
                       />
@@ -620,7 +650,7 @@ export default function NewSalePage() {
               )}
               <Badge
                 variant={
-                  Math.abs(remaining) < 0.005 && invoiceTotal > 0 ? "default" : "destructive"
+                  Math.abs(remaining) < 0.005 && invoiceTotal > 0 ? "success" : "destructive"
                 }
               >
                 {Math.abs(remaining) < 0.005
@@ -712,7 +742,7 @@ export default function NewSalePage() {
                 Old Phone Exchange (Trade-in)
               </label>
               {hasExchange && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                   <div>
                     <Label className="text-xs">Used Phone Model</Label>
                     <SearchableSelect
@@ -736,6 +766,15 @@ export default function NewSalePage() {
                       onChange={(e) => setExImei(e.target.value)}
                       placeholder="15-digit IMEI"
                       required
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Color</Label>
+                    <Input
+                      className="h-10"
+                      value={exColor}
+                      onChange={(e) => setExColor(e.target.value)}
+                      placeholder="e.g. Black"
                     />
                   </div>
                   <div>

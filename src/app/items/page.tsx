@@ -24,6 +24,7 @@ import {
   RefreshCw,
   Search,
   Smartphone,
+  Trash2,
   Wrench,
   X,
 } from "lucide-react";
@@ -164,6 +165,14 @@ export default function ItemsPage() {
   const [editTaxSlabId, setEditTaxSlabId] = useState("");
   const [editPriceRupees, setEditPriceRupees] = useState("");
   const [editSaving, setEditSaving] = useState(false);
+
+  // Inline delete confirmation state
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteSaving, setDeleteSaving] = useState(false);
+
+  // Inline clone confirmation state
+  const [cloningId, setCloningId] = useState<string | null>(null);
+  const [cloneSaving, setCloneSaving] = useState(false);
 
   const cfg = TYPE_CONFIG[activeType];
 
@@ -330,6 +339,7 @@ export default function ItemsPage() {
   }
 
   async function handleClonePhone(item: Item) {
+    setCloneSaving(true);
     setError(null);
     setSuccess(null);
     const targetType: ItemTypeKey =
@@ -337,28 +347,35 @@ export default function ItemsPage() {
     const baseName = item.name.replace(/\s*\(Used\)\s*$/i, "").trim();
     const targetName =
       targetType === "USED_PHONE" ? `${baseName} (Used)` : baseName;
-    const res = await fetch("/api/items", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: targetName,
-        itemType: targetType,
-        brand: item.brand ?? "",
-        model: item.model ?? "",
-        hsnSacCode: item.hsnSacCode ?? "8517",
-        taxSlabId: pickDefaultSlabId(slabs, targetType) || undefined,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "Failed to clone item");
-    } else {
-      setSuccess(`Cloned as ${TYPE_CONFIG[targetType].label}: ${data.item.name}`);
-      await loadItems();
+    try {
+      const res = await fetch("/api/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: targetName,
+          itemType: targetType,
+          brand: item.brand ?? "",
+          model: item.model ?? "",
+          hsnSacCode: item.hsnSacCode ?? "8517",
+          taxSlabId: pickDefaultSlabId(slabs, targetType) || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to clone item");
+      } else {
+        setCloningId(null);
+        setSuccess(`Cloned as ${TYPE_CONFIG[targetType].label}: ${data.item.name}`);
+        await loadItems();
+      }
+    } finally {
+      setCloneSaving(false);
     }
   }
 
   function startEdit(item: Item) {
+    setDeletingId(null);
+    setCloningId(null);
     setEditingId(item.id);
     setEditName(item.name);
     setEditBrand(item.brand ?? "");
@@ -394,6 +411,25 @@ export default function ItemsPage() {
       }
     } finally {
       setEditSaving(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    setDeleteSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await fetch(`/api/items/${id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to delete item");
+      } else {
+        setDeletingId(null);
+        setSuccess(data.message || "Item deleted.");
+        await loadItems();
+      }
+    } finally {
+      setDeleteSaving(false);
     }
   }
 
@@ -607,9 +643,9 @@ export default function ItemsPage() {
           <CardTitle className="text-base">Items ({filtered.length})</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-56">
-              <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
-                className="pl-8 h-9"
+                className="pl-8 md:h-9"
                 placeholder="Search items..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -651,6 +687,20 @@ export default function ItemsPage() {
                   .join(" · ");
                 const isPhone =
                   item.itemType === "NEW_PHONE" || item.itemType === "USED_PHONE";
+                const cloneTargetType: ItemTypeKey =
+                  item.itemType === "NEW_PHONE" ? "USED_PHONE" : "NEW_PHONE";
+                const cloneBaseName = item.name.replace(/\s*\(Used\)\s*$/i, "").trim();
+                const cloneTargetName =
+                  cloneTargetType === "USED_PHONE"
+                    ? `${cloneBaseName} (Used)`
+                    : cloneBaseName;
+                const isAlreadyCloned =
+                  isPhone &&
+                  items.some(
+                    (other) =>
+                      other.itemType === cloneTargetType &&
+                      other.name.trim().toLowerCase() === cloneTargetName.toLowerCase()
+                  );
                 return (
                   <TableRow key={item.id}>
                     <TableCell className="font-medium">
@@ -665,7 +715,17 @@ export default function ItemsPage() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline">{formatEnumLabel(item.itemType)}</Badge>
+                      <Badge
+                        variant={
+                          item.itemType === "NEW_PHONE"
+                            ? "info"
+                            : item.itemType === "USED_PHONE"
+                              ? "warning"
+                              : "outline"
+                        }
+                      >
+                        {formatEnumLabel(item.itemType)}
+                      </Badge>
                     </TableCell>
                     <TableCell className="text-xs font-mono text-slate-600">
                       {isEditing ? (
@@ -762,6 +822,60 @@ export default function ItemsPage() {
                             <X className="w-4 h-4 text-slate-500" />
                           </Button>
                         </div>
+                      ) : deletingId === item.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <span className="text-xs text-red-600 font-medium mr-1">
+                            Delete?
+                          </span>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={deleteSaving}
+                            onClick={() => handleDelete(item.id)}
+                            title="Confirm delete"
+                          >
+                            <Check className="w-4 h-4 text-red-600" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={deleteSaving}
+                            onClick={() => setDeletingId(null)}
+                            title="Cancel"
+                          >
+                            <X className="w-4 h-4 text-slate-500" />
+                          </Button>
+                        </div>
+                      ) : cloningId === item.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <span className="text-xs text-blue-700 font-medium mr-1">
+                            {item.itemType === "NEW_PHONE"
+                              ? "Clone as Used?"
+                              : "Clone as New?"}
+                          </span>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={cloneSaving}
+                            onClick={() => handleClonePhone(item)}
+                            title="Confirm clone"
+                          >
+                            <Check className="w-4 h-4 text-emerald-600" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={cloneSaving}
+                            onClick={() => setCloningId(null)}
+                            title="Cancel"
+                          >
+                            <X className="w-4 h-4 text-slate-500" />
+                          </Button>
+                        </div>
                       ) : (
                         <div className="inline-flex gap-1">
                           <Button
@@ -773,12 +887,16 @@ export default function ItemsPage() {
                           >
                             <Pencil className="w-4 h-4 text-slate-500" />
                           </Button>
-                          {isPhone && (
+                          {isPhone && !isAlreadyCloned && (
                             <Button
                               type="button"
                               size="icon"
                               variant="ghost"
-                              onClick={() => handleClonePhone(item)}
+                              onClick={() => {
+                                setEditingId(null);
+                                setDeletingId(null);
+                                setCloningId(item.id);
+                              }}
                               title={
                                 item.itemType === "NEW_PHONE"
                                   ? "Clone as Used Phone"
@@ -788,6 +906,19 @@ export default function ItemsPage() {
                               <Copy className="w-4 h-4 text-slate-500" />
                             </Button>
                           )}
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditingId(null);
+                              setCloningId(null);
+                              setDeletingId(item.id);
+                            }}
+                            title="Delete item"
+                          >
+                            <Trash2 className="w-4 h-4 text-red-500" />
+                          </Button>
                         </div>
                       )}
                     </TableCell>

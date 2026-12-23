@@ -4,12 +4,16 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { CheckIcon, ChevronDownIcon, SearchIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
+import type { VariantProps } from "class-variance-authority";
+import { Badge, badgeVariants } from "@/components/ui/badge";
 
 export interface SearchableSelectOption {
   value: string;
   label: string;
   keywords?: string;
   disabled?: boolean;
+  badge?: string;
+  badgeVariant?: VariantProps<typeof badgeVariants>["variant"];
 }
 
 interface SearchableSelectProps {
@@ -22,6 +26,7 @@ interface SearchableSelectProps {
   disabled?: boolean;
   required?: boolean;
   allowCustom?: boolean;
+  minDropdownWidth?: number;
   className?: string;
   id?: string;
 }
@@ -36,10 +41,12 @@ export function SearchableSelect({
   disabled = false,
   required = false,
   allowCustom = false,
+  minDropdownWidth = 400,
   className,
   id,
 }: SearchableSelectProps) {
   const [open, setOpen] = React.useState(false);
+  const [isMobileSheet, setIsMobileSheet] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [highlightedIndex, setHighlightedIndex] = React.useState(0);
   const [coords, setCoords] = React.useState<{
@@ -97,14 +104,23 @@ export function SearchableSelect({
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
     const openUpward = spaceBelow < 240 && spaceAbove > spaceBelow;
+    const maxAllowedWidth = Math.max(220, window.innerWidth - 16);
+    const width = Math.min(
+      Math.max(rect.width, minDropdownWidth),
+      maxAllowedWidth
+    );
+    const left = Math.max(
+      8,
+      Math.min(rect.left, window.innerWidth - width - 8)
+    );
 
     setCoords({
       top: openUpward ? undefined : rect.bottom + 4,
       bottom: openUpward ? window.innerHeight - rect.top + 4 : undefined,
-      left: rect.left,
-      width: Math.max(rect.width, 220),
+      left,
+      width,
     });
-  }, []);
+  }, [minDropdownWidth]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -154,7 +170,11 @@ export function SearchableSelect({
       setOpen(false);
       return;
     }
-    updatePosition();
+    const mobile = typeof window !== "undefined" && window.innerWidth < 768;
+    setIsMobileSheet(mobile);
+    if (!mobile) {
+      updatePosition();
+    }
     setQuery("");
     const selectedIdx = options.findIndex((opt) => opt.value === value);
     setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : 0);
@@ -215,13 +235,23 @@ export function SearchableSelect({
         aria-haspopup="listbox"
         onClick={toggleOpen}
         className={cn(
-          "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 text-left text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60",
+          "flex h-11 md:h-9 w-full items-center justify-between gap-2 rounded-lg md:rounded-md border border-slate-200 bg-white px-3 text-left text-base md:text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60",
           !selectedOption && "text-slate-500",
           className
         )}
       >
-        <span className="truncate">
-          {selectedOption ? selectedOption.label : placeholder}
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate">
+            {selectedOption ? selectedOption.label : placeholder}
+          </span>
+          {selectedOption?.badge && (
+            <Badge
+              variant={selectedOption.badgeVariant ?? "neutral"}
+              className="h-4 px-1.5 text-[10px] shrink-0"
+            >
+              {selectedOption.badge}
+            </Badge>
+          )}
         </span>
         <span className="flex shrink-0 items-center gap-1">
           {value && !required && !disabled && (
@@ -243,6 +273,114 @@ export function SearchableSelect({
       </button>
 
       {open &&
+        typeof document !== "undefined" &&
+        isMobileSheet &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-[2px] animate-in fade-in duration-150"
+            onClick={() => setOpen(false)}
+          >
+            <div
+              ref={dropdownRef}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={handleKeyDown}
+              className="flex max-h-[82dvh] flex-col rounded-t-2xl bg-white shadow-2xl animate-in slide-in-from-bottom duration-200"
+            >
+              <div className="flex justify-center pt-2.5 pb-1">
+                <div className="h-1 w-10 rounded-full bg-slate-300" />
+              </div>
+              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
+                <span className="text-sm font-semibold text-slate-900 truncate">
+                  {placeholder}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-sky-600 active:bg-slate-100"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5">
+                <SearchIcon className="size-4 shrink-0 text-slate-400" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setHighlightedIndex(0);
+                  }}
+                  placeholder={searchPlaceholder}
+                  className="h-9 w-full bg-transparent text-base text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      setHighlightedIndex(0);
+                      searchInputRef.current?.focus();
+                    }}
+                    className="rounded-lg p-1.5 text-slate-400 active:bg-slate-100"
+                  >
+                    <XIcon className="size-4" />
+                  </button>
+                )}
+              </div>
+              <div
+                ref={listRef}
+                role="listbox"
+                className="flex-1 overflow-y-auto overscroll-contain p-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+              >
+                {filteredOptions.length === 0 ? (
+                  <div className="px-3 py-8 text-center text-sm text-slate-500">
+                    {emptyMessage}
+                  </div>
+                ) : (
+                  filteredOptions.map((opt, index) => {
+                    const isSelected = opt.value === value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        data-index={index}
+                        disabled={opt.disabled}
+                        onClick={() => selectOption(opt)}
+                        className={cn(
+                          "flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left text-base transition-colors active:bg-slate-100",
+                          isSelected && "bg-sky-50/70 font-medium text-sky-700",
+                          opt.disabled && "cursor-not-allowed opacity-50"
+                        )}
+                      >
+                        <span className="truncate">{opt.label}</span>
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          {opt.badge && (
+                            <Badge
+                              variant={opt.badgeVariant ?? "neutral"}
+                              className="h-5 px-2 text-[11px]"
+                            >
+                              {opt.badge}
+                            </Badge>
+                          )}
+                          {isSelected && (
+                            <CheckIcon className="size-4 shrink-0 text-sky-600" />
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {open &&
+        !isMobileSheet &&
         coords &&
         typeof document !== "undefined" &&
         createPortal(
@@ -317,9 +455,19 @@ export function SearchableSelect({
                       )}
                     >
                       <span className="truncate">{opt.label}</span>
-                      {isSelected && (
-                        <CheckIcon className="size-4 shrink-0 text-sky-600" />
-                      )}
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {opt.badge && (
+                          <Badge
+                            variant={opt.badgeVariant ?? "neutral"}
+                            className="h-4 px-1.5 text-[10px]"
+                          >
+                            {opt.badge}
+                          </Badge>
+                        )}
+                        {isSelected && (
+                          <CheckIcon className="size-4 shrink-0 text-sky-600" />
+                        )}
+                      </span>
                     </button>
                   );
                 })

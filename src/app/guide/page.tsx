@@ -296,10 +296,10 @@ const GUIDE_SECTIONS: GuideSection[] = [
     title: "Business & GST Reports",
     route: "/reports",
     access: "Owner & Accountant",
-    summary: "Complete sales, margins, stock ageing, P&L, Balance Sheet, and GSTR-1/3B reports.",
+    summary: "Dedicated report pages for Sales & Margins, Stock & Ageing, Outstanding & EMI, P&L & Balance Sheet, GSTR-1/3B, and Repairs & Returns.",
     steps: [
-      "Set optional From and To dates and click Apply.",
-      "Switch across 6 tabs: Sales & Margins (including Used Phone Margin per IMEI), Stock & Ageing, Outstanding & EMI, P&L & Balance Sheet, GSTR-1 & GSTR-3B, and Repairs & Returns.",
+      "Open any report directly from the Reports section in the sidebar or from the All Reports hub at /reports.",
+      "Use From and To date filters on Sales & Margins (/reports/sales) and GSTR-1 & GSTR-3B (/reports/gst) and click Apply.",
     ],
     keywords: "reports business gst gstr1 gstr3b profit loss p&l balance sheet ageing margin",
   },

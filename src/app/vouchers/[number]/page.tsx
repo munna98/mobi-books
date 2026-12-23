@@ -1,0 +1,707 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { formatEnumLabel } from "@/lib/utils";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Lock,
+  Pencil,
+  Save,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+
+interface VoucherDetail {
+  id: string;
+  voucherNumber: string;
+  voucherType: string;
+  voucherDate: string;
+  financialYear: string;
+  referenceNo: string | null;
+  narration: string | null;
+  totalPaise: string;
+  taxPostedAt: string | null;
+  createdAt: string;
+  party: {
+    id: string;
+    name: string;
+    partyType: string;
+    phone: string | null;
+    gstin: string | null;
+    stateCode: string;
+  } | null;
+  ledgerEntries: Array<{
+    id: string;
+    debitPaise: string;
+    creditPaise: string;
+    account: { id: string; code: string; name: string };
+    party: { id: string; name: string } | null;
+  }>;
+  purchaseLines: Array<{
+    id: string;
+    description: string;
+    quantity: number;
+    unitPricePaise: string;
+    gstRateBps: number;
+    totalPaise: string;
+    imei: string | null;
+    itemMaster: { id: string; name: string; itemType: string };
+  }>;
+  saleLines: Array<{
+    id: string;
+    description: string;
+    quantity: number;
+    unitPricePaise: string;
+    gstRateBps: number;
+    totalPaise: string;
+    imei: string | null;
+    itemMaster: { id: string; name: string; itemType: string };
+    phoneUnit: { id: string; imei: string; color: string | null } | null;
+  }>;
+  purchasedPhones: Array<{
+    id: string;
+    imei: string;
+    color: string | null;
+    conditionNotes: string | null;
+    purchaseCostPaise: string;
+    itemMaster: { id: string; name: string };
+  }>;
+  exchangeTradeIns: Array<{
+    id: string;
+    imei: string;
+    valuationPaise: string;
+    phoneUnit: { id: string; imei: string; color: string | null };
+  }>;
+  emiRecord: {
+    id: string;
+    principalPaise: string;
+    status: string;
+    financeCompany: { id: string; name: string };
+  } | null;
+  walkInSeller: {
+    sellerName: string;
+    sellerPhone: string;
+    idProofType: string;
+    idProofNumber: string;
+  } | null;
+}
+
+function fmt(paiseStr: string): string {
+  const n = BigInt(paiseStr);
+  if (n === 0n) return "—";
+  const rupees = Number(n / 100n).toLocaleString("en-IN");
+  const rem = (n % 100n).toString().padStart(2, "0");
+  return `₹${rupees}.${rem}`;
+}
+
+export default function VoucherDetailPage() {
+  const params = useParams<{ number: string }>();
+  const router = useRouter();
+  const voucherKey = params?.number ?? "";
+
+  const [voucher, setVoucher] = useState<VoucherDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [jumpNumber, setJumpNumber] = useState("");
+
+  // Edit mode state
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editDate, setEditDate] = useState("");
+  const [editRefNo, setEditRefNo] = useState("");
+  const [editNarration, setEditNarration] = useState("");
+  const [editAmountRupees, setEditAmountRupees] = useState("");
+  const [phoneEdits, setPhoneEdits] = useState<
+    Record<string, { color: string; conditionNotes: string }>
+  >({});
+
+  useEffect(() => {
+    if (!voucherKey) return;
+    let ignore = false;
+    fetch(`/api/vouchers/${encodeURIComponent(voucherKey)}`)
+      .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
+      .then(({ ok, data }) => {
+        if (ignore) return;
+        if (!ok) {
+          setVoucher(null);
+          setError(data.error || "Voucher not found.");
+        } else {
+          setVoucher(data.voucher);
+        }
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [voucherKey]);
+
+  function startEdit() {
+    if (!voucher || voucher.taxPostedAt) return;
+    setEditDate(voucher.voucherDate.slice(0, 10));
+    setEditRefNo(voucher.referenceNo ?? "");
+    setEditNarration(voucher.narration ?? "");
+    setEditAmountRupees((Number(voucher.totalPaise) / 100).toFixed(2));
+    const map: Record<string, { color: string; conditionNotes: string }> = {};
+    for (const p of voucher.purchasedPhones) {
+      map[p.id] = {
+        color: p.color ?? "",
+        conditionNotes: p.conditionNotes ?? "",
+      };
+    }
+    setPhoneEdits(map);
+    setError(null);
+    setSuccessMsg(null);
+    setEditing(true);
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!voucher) return;
+    setSaving(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const canEditAmount =
+        (voucher.voucherType === "RECEIPT" ||
+          voucher.voucherType === "PAYMENT" ||
+          voucher.voucherType === "CONTRA") &&
+        voucher.ledgerEntries.length === 2;
+
+      const res = await fetch(
+        `/api/vouchers/${encodeURIComponent(voucher.voucherNumber)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            voucherDate: editDate,
+            referenceNo: editRefNo,
+            narration: editNarration,
+            ...(canEditAmount ? { amountRupees: editAmountRupees } : {}),
+            ...(voucher.purchasedPhones.length > 0
+              ? {
+                  phoneUpdates: Object.entries(phoneEdits).map(([id, val]) => ({
+                    id,
+                    color: val.color,
+                    conditionNotes: val.conditionNotes,
+                  })),
+                }
+              : {}),
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update voucher.");
+      } else {
+        setVoucher(data.voucher);
+        setEditing(false);
+        setSuccessMsg("Voucher updated.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handlePostForTax() {
+    if (!voucher || voucher.taxPostedAt) return;
+    if (
+      !window.confirm(
+        `Submit ${voucher.voucherNumber} for tax? Once posted for tax, this voucher will be locked and cannot be edited.`
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(
+        `/api/vouchers/${encodeURIComponent(voucher.voucherNumber)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "POST_FOR_TAX" }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to post voucher for tax.");
+      } else {
+        setVoucher(data.voucher);
+        setEditing(false);
+        setSuccessMsg(
+          `Voucher ${voucher.voucherNumber} has been posted for tax and is now locked.`
+        );
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleJump(e: React.FormEvent) {
+    e.preventDefault();
+    const target = jumpNumber.trim();
+    if (!target) return;
+    router.push(`/vouchers/${encodeURIComponent(target)}`);
+  }
+
+  const isPostedForTax = Boolean(voucher?.taxPostedAt);
+  const canEditSimpleAmount =
+    voucher &&
+    (voucher.voucherType === "RECEIPT" ||
+      voucher.voucherType === "PAYMENT" ||
+      voucher.voucherType === "CONTRA") &&
+    voucher.ledgerEntries.length === 2;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Link href="/vouchers">
+            <Button type="button" variant="outline" size="sm" className="gap-1">
+              <ArrowLeft className="w-4 h-4" /> All Vouchers
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight font-mono">
+              {voucher?.voucherNumber ?? decodeURIComponent(voucherKey)}
+            </h1>
+            <p className="text-xs text-slate-500">
+              View voucher details or edit if not yet posted for tax.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleJump} className="flex items-center gap-2">
+          <Input
+            className="h-9 w-48 font-mono text-xs"
+            value={jumpNumber}
+            onChange={(e) => setJumpNumber(e.target.value)}
+            placeholder="Go to Voucher #..."
+          />
+          <Button type="submit" size="sm" variant="outline" className="h-9 gap-1">
+            Go <ArrowRight className="w-3.5 h-3.5" />
+          </Button>
+        </form>
+      </div>
+
+      {error && (
+        <div className="p-3 rounded-md bg-red-50 border border-red-200 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+      {successMsg && (
+        <div className="p-3 rounded-md bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          {successMsg}
+        </div>
+      )}
+
+      {loading ? (
+        <Card>
+          <CardContent className="py-10 text-center text-sm text-slate-500">
+            Loading voucher...
+          </CardContent>
+        </Card>
+      ) : !voucher ? (
+        <Card>
+          <CardContent className="py-10 text-center space-y-3">
+            <div className="text-sm text-slate-600">
+              No voucher found matching{" "}
+              <span className="font-mono font-semibold">
+                {decodeURIComponent(voucherKey)}
+              </span>
+              .
+            </div>
+            <Link href="/vouchers">
+              <Button variant="outline" size="sm">
+                Browse Vouchers
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <Card>
+            <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline">
+                  {formatEnumLabel(voucher.voucherType)}
+                </Badge>
+                {isPostedForTax ? (
+                  <Badge className="bg-emerald-100 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 gap-1">
+                    <Lock className="w-3 h-3" />
+                    Posted for Tax ({voucher.taxPostedAt?.slice(0, 10)})
+                  </Badge>
+                ) : (
+                  <Badge className="bg-amber-100 text-amber-800 border border-amber-200 hover:bg-amber-100 gap-1">
+                    <Pencil className="w-3 h-3" />
+                    Not Posted (Editable)
+                  </Badge>
+                )}
+                <span className="text-xs text-slate-500">
+                  FY {voucher.financialYear}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {!isPostedForTax && !editing && (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="gap-1.5"
+                      onClick={startEdit}
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Edit Voucher
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="gap-1.5"
+                      disabled={saving}
+                      onClick={handlePostForTax}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" /> Submit for Tax
+                    </Button>
+                  </>
+                )}
+              </div>
+            </CardHeader>
+
+            <CardContent>
+              {editing ? (
+                <form onSubmit={handleSaveEdit} className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <Label className="text-xs">Voucher Date</Label>
+                      <Input
+                        type="date"
+                        className="h-9"
+                        value={editDate}
+                        onChange={(e) => setEditDate(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Reference No.</Label>
+                      <Input
+                        className="h-9"
+                        value={editRefNo}
+                        onChange={(e) => setEditRefNo(e.target.value)}
+                        placeholder="Invoice / Ref #"
+                      />
+                    </div>
+                    {canEditSimpleAmount && (
+                      <div>
+                        <Label className="text-xs">Amount (₹)</Label>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          className="h-9"
+                          value={editAmountRupees}
+                          onChange={(e) => setEditAmountRupees(e.target.value)}
+                          required
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <Label className="text-xs">Narration</Label>
+                    <Textarea
+                      rows={2}
+                      value={editNarration}
+                      onChange={(e) => setEditNarration(e.target.value)}
+                      placeholder="Optional notes..."
+                    />
+                  </div>
+
+                  {voucher.purchasedPhones.length > 0 && (
+                    <div className="space-y-2 border-t pt-3">
+                      <div className="text-xs font-semibold text-slate-700">
+                        Purchased Phone Units (Color &amp; Condition Notes)
+                      </div>
+                      {voucher.purchasedPhones.map((p) => (
+                        <div
+                          key={p.id}
+                          className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center bg-slate-50 p-2 rounded-md border"
+                        >
+                          <div className="text-xs">
+                            <div className="font-medium">{p.itemMaster.name}</div>
+                            <div className="font-mono text-slate-500">{p.imei}</div>
+                          </div>
+                          <div>
+                            <Label className="text-xs">Color</Label>
+                            <Input
+                              className="h-8"
+                              value={phoneEdits[p.id]?.color ?? ""}
+                              onChange={(e) =>
+                                setPhoneEdits((prev) => ({
+                                  ...prev,
+                                  [p.id]: {
+                                    ...prev[p.id],
+                                    color: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="e.g. Black"
+                            />
+                          </div>
+                          <div className="md:col-span-2">
+                            <Label className="text-xs">Condition Notes</Label>
+                            <Input
+                              className="h-8"
+                              value={phoneEdits[p.id]?.conditionNotes ?? ""}
+                              onChange={(e) =>
+                                setPhoneEdits((prev) => ({
+                                  ...prev,
+                                  [p.id]: {
+                                    ...prev[p.id],
+                                    conditionNotes: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="Condition notes..."
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={saving}
+                      onClick={() => setEditing(false)}
+                      className="gap-1"
+                    >
+                      <X className="w-3.5 h-3.5" /> Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={saving}
+                      className="gap-1"
+                    >
+                      <Save className="w-3.5 h-3.5" />{" "}
+                      {saving ? "Saving..." : "Save Changes"}
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                  <div>
+                    <div className="text-xs text-slate-500">Date</div>
+                    <div className="font-medium">
+                      {voucher.voucherDate.slice(0, 10)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-slate-500">Party</div>
+                    <div className="font-medium">
+                      {voucher.party ? (
+                        <>
+                          {voucher.party.name}{" "}
+                          <span className="text-xs text-slate-500">
+                            (State {voucher.party.stateCode})
+                          </span>
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-slate-500">Reference No.</div>
+                    <div className="font-medium">
+                      {voucher.referenceNo || "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-slate-500">Total Amount</div>
+                    <div className="font-bold text-base tabular-nums">
+                      {fmt(voucher.totalPaise)}
+                    </div>
+                  </div>
+                  {voucher.narration && (
+                    <div className="col-span-2 md:col-span-4">
+                      <div className="text-xs text-slate-500">Narration</div>
+                      <div className="text-slate-700">{voucher.narration}</div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {voucher.purchaseLines.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Purchase Items</CardTitle>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Item</TableHead>
+                      <TableHead>IMEI</TableHead>
+                      <TableHead>Color</TableHead>
+                      <TableHead className="text-right">Qty</TableHead>
+                      <TableHead className="text-right">Rate</TableHead>
+                      <TableHead className="text-right">GST</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {voucher.purchaseLines.map((pl) => {
+                      const unit = voucher.purchasedPhones.find(
+                        (u) => u.imei === pl.imei
+                      );
+                      return (
+                        <TableRow key={pl.id}>
+                          <TableCell className="font-medium">
+                            {pl.itemMaster.name}
+                          </TableCell>
+                          <TableCell className="font-mono text-xs">
+                            {pl.imei || "—"}
+                          </TableCell>
+                          <TableCell className="text-slate-600">
+                            {unit?.color || "—"}
+                          </TableCell>
+                          <TableCell className="text-right">{pl.quantity}</TableCell>
+                          <TableCell className="text-right">
+                            {fmt(pl.unitPricePaise)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {(pl.gstRateBps / 100).toFixed(0)}%
+                          </TableCell>
+                          <TableCell className="text-right font-semibold">
+                            {fmt(pl.totalPaise)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          )}
+
+          {voucher.saleLines.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Sale Items</CardTitle>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Item</TableHead>
+                      <TableHead>IMEI</TableHead>
+                      <TableHead>Color</TableHead>
+                      <TableHead className="text-right">Qty</TableHead>
+                      <TableHead className="text-right">Rate</TableHead>
+                      <TableHead className="text-right">GST</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {voucher.saleLines.map((sl) => (
+                      <TableRow key={sl.id}>
+                        <TableCell className="font-medium">
+                          {sl.itemMaster.name}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">
+                          {sl.imei || "—"}
+                        </TableCell>
+                        <TableCell className="text-slate-600">
+                          {sl.phoneUnit?.color || "—"}
+                        </TableCell>
+                        <TableCell className="text-right">{sl.quantity}</TableCell>
+                        <TableCell className="text-right">
+                          {fmt(sl.unitPricePaise)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {(sl.gstRateBps / 100).toFixed(0)}%
+                        </TableCell>
+                        <TableCell className="text-right font-semibold">
+                          {fmt(sl.totalPaise)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Ledger Entries</CardTitle>
+            </CardHeader>
+            <CardContent className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Account</TableHead>
+                    <TableHead>Party</TableHead>
+                    <TableHead className="text-right">Debit</TableHead>
+                    <TableHead className="text-right">Credit</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {voucher.ledgerEntries.map((le) => (
+                    <TableRow key={le.id}>
+                      <TableCell>
+                        <span className="font-mono text-xs text-slate-500 mr-1.5">
+                          {le.account.code}
+                        </span>
+                        {le.account.name}
+                      </TableCell>
+                      <TableCell className="text-slate-600">
+                        {le.party?.name ?? "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {fmt(le.debitPaise)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {fmt(le.creditPaise)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </>
+      )}
+    </div>
+  );
+}

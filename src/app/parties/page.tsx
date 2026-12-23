@@ -22,6 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Check, Pencil, Trash2, X } from "lucide-react";
 
 interface Party {
   id: string;
@@ -40,10 +41,25 @@ export default function PartiesPage() {
   const [partyType, setPartyType] = useState("CUSTOMER");
   const [phone, setPhone] = useState("");
   const [gstin, setGstin] = useState("");
-  const [stateCode, setStateCode] = useState("27");
+  const [stateCode, setStateCode] = useState("32");
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Inline edit state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPartyType, setEditPartyType] = useState("CUSTOMER");
+  const [editPhone, setEditPhone] = useState("");
+  const [editGstin, setEditGstin] = useState("");
+  const [editStateCode, setEditStateCode] = useState("32");
+  const [editAddress, setEditAddress] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+
+  // Inline delete confirmation state
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteSaving, setDeleteSaving] = useState(false);
 
   async function loadParties() {
     const res = await fetch("/api/parties");
@@ -58,6 +74,7 @@ export default function PartiesPage() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setSuccess(null);
     setSaving(true);
     try {
       const res = await fetch("/api/parties", {
@@ -73,10 +90,71 @@ export default function PartiesPage() {
         setPhone("");
         setGstin("");
         setAddress("");
+        setSuccess(`Added party: ${data.party.name}`);
         await loadParties();
       }
     } finally {
       setSaving(false);
+    }
+  }
+
+  function startEdit(p: Party) {
+    setDeletingId(null);
+    setEditingId(p.id);
+    setEditName(p.name);
+    setEditPartyType(p.partyType);
+    setEditPhone(p.phone ?? "");
+    setEditGstin(p.gstin ?? "");
+    setEditStateCode(p.stateCode || "32");
+    setEditAddress(p.address ?? "");
+  }
+
+  async function saveEdit(id: string) {
+    setEditSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await fetch(`/api/parties/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editName,
+          partyType: editPartyType,
+          phone: editPhone,
+          gstin: editGstin,
+          stateCode: editStateCode,
+          address: editAddress,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update party");
+      } else {
+        setEditingId(null);
+        setSuccess(`Updated ${data.party.name}`);
+        await loadParties();
+      }
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    setDeleteSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await fetch(`/api/parties/${id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to delete party");
+      } else {
+        setDeletingId(null);
+        setSuccess(data.message || "Party deleted.");
+        await loadParties();
+      }
+    } finally {
+      setDeleteSaving(false);
     }
   }
 
@@ -162,6 +240,7 @@ export default function PartiesPage() {
                 {saving ? "Saving..." : "Add Party"}
               </Button>
               {error && <span className="text-sm text-red-600">{error}</span>}
+              {success && <span className="text-sm text-emerald-700">{success}</span>}
             </div>
           </form>
         </CardContent>
@@ -180,22 +259,168 @@ export default function PartiesPage() {
                 <TableHead>Control Ledger</TableHead>
                 <TableHead>Phone</TableHead>
                 <TableHead>GSTIN / State</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {parties.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell className="font-medium">{p.name}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline">{formatEnumLabel(p.partyType)}</Badge>
-                  </TableCell>
-                  <TableCell className="text-sm text-slate-600">{p.account.name}</TableCell>
-                  <TableCell>{p.phone || "—"}</TableCell>
-                  <TableCell className="text-xs font-mono">
-                    {p.gstin ? `${p.gstin} (${p.stateCode})` : `State ${p.stateCode}`}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {parties.map((p) => {
+                const isEditing = editingId === p.id;
+                return (
+                  <TableRow key={p.id}>
+                    <TableCell className="font-medium">
+                      {isEditing ? (
+                        <div className="space-y-1">
+                          <Input
+                            className="h-8 min-w-[160px]"
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            placeholder="Party name"
+                          />
+                          <Input
+                            className="h-7 min-w-[160px] text-xs"
+                            value={editAddress}
+                            onChange={(e) => setEditAddress(e.target.value)}
+                            placeholder="Address (optional)"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <div>{p.name}</div>
+                          {p.address && (
+                            <div className="text-xs text-slate-500">{p.address}</div>
+                          )}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {isEditing ? (
+                        <select
+                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                          value={editPartyType}
+                          onChange={(e) => setEditPartyType(e.target.value)}
+                        >
+                          <option value="CUSTOMER">Customer</option>
+                          <option value="SUPPLIER">Supplier</option>
+                          <option value="FINANCE_COMPANY">Finance Company</option>
+                          <option value="CUSTOMER_SUPPLIER">Customer &amp; Supplier</option>
+                        </select>
+                      ) : (
+                        <Badge variant="outline">{formatEnumLabel(p.partyType)}</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-sm text-slate-600">{p.account.name}</TableCell>
+                    <TableCell>
+                      {isEditing ? (
+                        <Input
+                          className="h-8 w-32"
+                          value={editPhone}
+                          onChange={(e) => setEditPhone(e.target.value)}
+                          placeholder="Phone"
+                        />
+                      ) : (
+                        p.phone || "—"
+                      )}
+                    </TableCell>
+                    <TableCell className="text-xs font-mono">
+                      {isEditing ? (
+                        <div className="flex gap-1">
+                          <Input
+                            className="h-8 w-36 font-mono text-xs"
+                            value={editGstin}
+                            onChange={(e) => setEditGstin(e.target.value)}
+                            placeholder="GSTIN"
+                          />
+                          <Input
+                            className="h-8 w-14 font-mono text-xs"
+                            value={editStateCode}
+                            onChange={(e) => setEditStateCode(e.target.value)}
+                            placeholder="32"
+                          />
+                        </div>
+                      ) : p.gstin ? (
+                        `${p.gstin} (${p.stateCode})`
+                      ) : (
+                        `State ${p.stateCode}`
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {isEditing ? (
+                        <div className="inline-flex gap-1">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={editSaving}
+                            onClick={() => saveEdit(p.id)}
+                            title="Save"
+                          >
+                            <Check className="w-4 h-4 text-emerald-600" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => setEditingId(null)}
+                            title="Cancel"
+                          >
+                            <X className="w-4 h-4 text-slate-500" />
+                          </Button>
+                        </div>
+                      ) : deletingId === p.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <span className="text-xs text-red-600 font-medium mr-1">
+                            Delete?
+                          </span>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={deleteSaving}
+                            onClick={() => handleDelete(p.id)}
+                            title="Confirm delete"
+                          >
+                            <Check className="w-4 h-4 text-red-600" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={deleteSaving}
+                            onClick={() => setDeletingId(null)}
+                            title="Cancel"
+                          >
+                            <X className="w-4 h-4 text-slate-500" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex gap-1">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => startEdit(p)}
+                            title="Edit party"
+                          >
+                            <Pencil className="w-4 h-4 text-slate-500" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditingId(null);
+                              setDeletingId(p.id);
+                            }}
+                            title="Delete party"
+                          >
+                            <Trash2 className="w-4 h-4 text-red-500" />
+                          </Button>
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </CardContent>

@@ -25,6 +25,7 @@ import {
 interface UsedPhone {
   id: string;
   imei: string;
+  color: string | null;
   purchaseCostPaise: string;
   refurbCostPaise: string;
   itemMaster: { name: string };
@@ -166,7 +167,8 @@ export default function RefurbPage() {
                     ).toString();
                     return {
                       value: u.id,
-                      label: `${u.imei} — ${u.itemMaster.name} (Cost: ${fmt(total)})`,
+                      label: `${u.imei} — ${u.itemMaster.name}${u.color ? ` · ${u.color}` : ""} (Cost: ${fmt(total)})`,
+                      keywords: `${u.imei} ${u.itemMaster.name} ${u.color ?? ""}`,
                     };
                   })}
                   required

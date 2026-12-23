@@ -84,7 +84,7 @@ export async function importOpeningMastersXml(
             partyType: isDebtor ? "CUSTOMER" : "SUPPLIER",
             phone,
             gstin,
-            stateCode: gstin && gstin.length >= 2 ? gstin.slice(0, 2) : "27",
+            stateCode: gstin && gstin.length >= 2 ? gstin.slice(0, 2) : "32",
             accountId: isDebtor ? debtorsAcc.id : creditorsAcc.id,
           },
         });

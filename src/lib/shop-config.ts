@@ -1,4 +1,4 @@
-export const SHOP_STATE_CODE = process.env.SHOP_STATE_CODE || "27";
+export const SHOP_STATE_CODE = process.env.SHOP_STATE_CODE || "32";
 
 /**
  * Configurable GST rate in basis points for Used Phone Margin Scheme (1800 = 18.00%).

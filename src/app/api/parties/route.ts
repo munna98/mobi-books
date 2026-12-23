@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
         partyType,
         phone: body.phone ? String(body.phone).trim() : null,
         gstin: body.gstin ? String(body.gstin).trim().toUpperCase() : null,
-        stateCode: body.stateCode ? String(body.stateCode).trim() : "27",
+        stateCode: body.stateCode ? String(body.stateCode).trim() : "32",
         address: body.address ? String(body.address).trim() : null,
         idProofType: body.idProofType ? String(body.idProofType).trim() : null,
         idProofNumber: body.idProofNumber ? String(body.idProofNumber).trim() : null,
