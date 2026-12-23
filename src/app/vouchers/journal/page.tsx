@@ -127,9 +127,6 @@ export default function JournalPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Journal Voucher (Dr / Cr)</h1>
-        <p className="text-sm text-slate-600">
-          Manual double-entry voucher. Total Debit must equal Total Credit.
-        </p>
       </div>
 
       <Card>

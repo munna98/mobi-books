@@ -218,10 +218,6 @@ export default function TaxSlabsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Tax Slabs &amp; Policy Migration</h1>
-        <p className="text-sm text-slate-500">
-          Manage GST slabs and schemes centrally. Updating a slab or migrating items applies to all
-          future purchases and sales while keeping past invoices locked at their original rate.
-        </p>
       </div>
 
       {(error || success) && (

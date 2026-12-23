@@ -134,9 +134,6 @@ export default function DebitNotePage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Debit Note (Purchase Return)</h1>
-        <p className="text-sm text-slate-600">
-          Return new phones or accessories to a supplier and reverse stock &amp; input GST.
-        </p>
       </div>
 
       <Card>

@@ -116,9 +116,6 @@ export default function EmiSettlementPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">EMI Settlement</h1>
-        <p className="text-sm text-slate-600">
-          Record finance company payouts net of processing charges.
-        </p>
       </div>
 
       <Card>

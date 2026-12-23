@@ -133,10 +133,6 @@ export default function RefurbPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Used Phone Refurbishment</h1>
-        <p className="text-sm text-slate-600">
-          Add battery, display, or repair cost to an in-stock used phone. Automatically
-          updates Margin Scheme cost.
-        </p>
       </div>
 
       <Card>

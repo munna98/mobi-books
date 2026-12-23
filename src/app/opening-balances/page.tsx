@@ -57,9 +57,6 @@ export default function OpeningBalancesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Import Opening Balances</h1>
-        <p className="text-sm text-slate-600">
-          Import ledger masters, parties, and opening balances from XML.
-        </p>
       </div>
 
       <Card>

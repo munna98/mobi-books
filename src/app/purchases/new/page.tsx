@@ -273,9 +273,6 @@ export default function NewPurchasePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Buy Stock</h1>
-          <p className="text-sm text-slate-600">
-            Choose who you are buying from — the right bill &amp; tax flow opens automatically.
-          </p>
         </div>
         {isWalkIn ? (
           <Badge variant="warning" className="px-3 py-1">

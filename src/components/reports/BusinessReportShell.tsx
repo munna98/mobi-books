@@ -72,7 +72,7 @@ export function useBusinessReport<T>(section: ReportSection) {
 
 interface ReportPageHeaderProps {
   title: string;
-  description: string;
+  description?: string;
   showDateFilter?: boolean;
   fromDate?: string;
   toDate?: string;
@@ -84,7 +84,6 @@ interface ReportPageHeaderProps {
 
 export function ReportPageHeader({
   title,
-  description,
   showDateFilter = false,
   fromDate = "",
   toDate = "",
@@ -104,7 +103,6 @@ export function ReportPageHeader({
           All Reports
         </Link>
         <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        <p className="text-sm text-slate-600">{description}</p>
       </div>
       {showDateFilter ? (
         <div className="flex gap-2 items-end">

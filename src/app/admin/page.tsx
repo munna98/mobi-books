@@ -170,9 +170,6 @@ export default function SuperAdminPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">MobiBooks — Client Management</h1>
-        <p className="text-sm text-muted-foreground">
-          Onboard mobile shop clients (like Mobi Home), manage their status, and provision shop users.
-        </p>
       </div>
 
       {error && (

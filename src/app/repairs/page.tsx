@@ -233,9 +233,6 @@ export default function RepairsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Repair Job Cards</h1>
-        <p className="text-sm text-slate-600">
-          Track phone repairs from intake to delivery, consume parts from stock, and auto-bill GST.
-        </p>
       </div>
 
       {error && (

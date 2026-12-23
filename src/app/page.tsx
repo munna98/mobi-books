@@ -535,9 +535,6 @@ export default function HomePage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Shop Counter</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Tap an action below to bill a customer, add stock, or record a payment.
-          </p>
         </div>
         <Suspense fallback={null}>
           <OwnerHeaderActions />

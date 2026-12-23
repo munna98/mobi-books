@@ -147,9 +147,6 @@ export default function StockPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Stock</h1>
-        <p className="text-sm text-slate-600">
-          Phones are tracked individually; accessories are tracked by quantity (pcs).
-        </p>
       </div>
 
       {/* Summary Strip */}

@@ -156,9 +156,6 @@ export default function PartiesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Parties</h1>
-        <p className="text-sm text-slate-600">
-          Customers, suppliers, and EMI finance companies.
-        </p>
       </div>
 
       <Card>

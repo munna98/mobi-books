@@ -165,11 +165,6 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
         <h1 className="text-2xl font-bold tracking-tight">
           {isReceipt ? "Receipt Voucher" : "Payment Voucher"}
         </h1>
-        <p className="text-sm text-slate-600">
-          {isReceipt
-            ? "Record money received from customers, finance companies, or other sources."
-            : "Record money paid to suppliers or for shop expenses."}
-        </p>
       </div>
 
       <Card>

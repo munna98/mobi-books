@@ -80,9 +80,6 @@ export default function DayBookPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Day Book</h1>
-        <p className="text-sm text-slate-600">
-          Chronological register of all posted vouchers and their ledger lines.
-        </p>
       </div>
 
       <Card>

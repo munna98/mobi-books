@@ -450,9 +450,6 @@ export default function ItemsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Item Masters</h1>
-        <p className="text-sm text-slate-600">
-          Choose an item category below to create phones, accessories, or repair services.
-        </p>
       </div>
 
       <Card>

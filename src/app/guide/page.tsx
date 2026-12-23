@@ -441,9 +441,6 @@ export default function UserGuidePage() {
             <BookOpen className="w-6 h-6 text-primary" />
             Mobi Home User Guide
           </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Step-by-step help for every screen, workflow, and common counter doubt.
-          </p>
         </div>
         <Link href="/sales/new">
           <Button variant="outline" size="sm">

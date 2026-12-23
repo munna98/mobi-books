@@ -287,9 +287,6 @@ export default function VoucherDetailPage() {
             <h1 className="text-2xl font-bold tracking-tight font-mono">
               {voucher?.voucherNumber ?? decodeURIComponent(voucherKey)}
             </h1>
-            <p className="text-xs text-slate-500">
-              View voucher details or edit if not yet posted for tax.
-            </p>
           </div>
         </div>
 

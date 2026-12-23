@@ -284,9 +284,6 @@ export default function NewSalePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Sale</h1>
-          <p className="text-sm text-slate-600">
-            Scan an IMEI or pick any item — bill type is detected automatically.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           {selectedLineItems.length === 0 ? (
