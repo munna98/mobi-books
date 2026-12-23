@@ -18,8 +18,6 @@ import {
 } from "@/components/ui/table";
 import {
   Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Headphones,
   Pencil,
@@ -153,7 +151,6 @@ export default function ItemsPage() {
   const [taxSlabId, setTaxSlabId] = useState("");
   const [defaultSaleRupees, setDefaultSaleRupees] = useState("");
   const [alsoCreateUsed, setAlsoCreateUsed] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -198,6 +195,8 @@ export default function ItemsPage() {
       const list: TaxSlabOption[] = data.slabs ?? [];
       setSlabs(list);
       setTaxSlabId((prev) => prev || pickDefaultSlabId(list, activeType));
+    } else {
+      setError(data.error || "Failed to load tax slabs. Restart the dev server if schema was recently updated.");
     }
   }
 
@@ -514,74 +513,53 @@ export default function ItemsPage() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-4">
-                {activeType === "NEW_PHONE" && (
-                  <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="w-4 h-4"
-                      checked={alsoCreateUsed}
-                      onChange={(e) => setAlsoCreateUsed(e.target.checked)}
-                    />
-                    Also create Used Phone variant
-                  </label>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowAdvanced((v) => !v)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {cfg.showModel && (
+                <div>
+                  <Label htmlFor="model">Model Code (optional)</Label>
+                  <Input
+                    id="model"
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    placeholder="e.g. A3090"
+                  />
+                </div>
+              )}
+              <div>
+                <Label htmlFor="hsn">{cfg.codeLabel}</Label>
+                <Input
+                  id="hsn"
+                  value={hsnSacCode}
+                  onChange={(e) => setHsnSacCode(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="tax-slab">Tax Slab</Label>
+                <select
+                  id="tax-slab"
+                  className="w-full h-9 rounded-md border border-input bg-white px-2.5 text-sm"
+                  value={taxSlabId}
+                  onChange={(e) => setTaxSlabId(e.target.value)}
                 >
-                  {showAdvanced ? (
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  )}
-                  Tax &amp; Details ({cfg.codeLabel}: {hsnSacCode || "—"} ·{" "}
-                  {slabs.find((s) => s.id === taxSlabId)?.name ?? "Default Slab"})
-                </button>
+                  {slabs.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
-            {showAdvanced && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 rounded-lg border bg-slate-50">
-                {cfg.showModel && (
-                  <div>
-                    <Label htmlFor="model" className="text-xs">Model Code (optional)</Label>
-                    <Input
-                      id="model"
-                      className="h-9 bg-white"
-                      value={model}
-                      onChange={(e) => setModel(e.target.value)}
-                      placeholder="e.g. A3090"
-                    />
-                  </div>
-                )}
-                <div>
-                  <Label htmlFor="hsn" className="text-xs">{cfg.codeLabel}</Label>
-                  <Input
-                    id="hsn"
-                    className="h-9 bg-white"
-                    value={hsnSacCode}
-                    onChange={(e) => setHsnSacCode(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="tax-slab" className="text-xs">Tax Slab</Label>
-                  <select
-                    id="tax-slab"
-                    className="w-full h-9 rounded-md border border-input bg-white px-2.5 text-sm"
-                    value={taxSlabId}
-                    onChange={(e) => setTaxSlabId(e.target.value)}
-                  >
-                    {slabs.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+            {activeType === "NEW_PHONE" && (
+              <label className="flex items-center gap-2 text-sm cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  className="w-4 h-4"
+                  checked={alsoCreateUsed}
+                  onChange={(e) => setAlsoCreateUsed(e.target.checked)}
+                />
+                Also create Used Phone variant
+              </label>
             )}
 
             <div className="flex items-center gap-3 pt-1">
