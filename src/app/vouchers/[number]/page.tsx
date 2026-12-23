@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { formatEnumLabel } from "@/lib/utils";
 import { VoucherNav } from "@/components/VoucherNav";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { toast } from "@/components/ui/toaster";
 import {
   Table,
@@ -151,6 +152,18 @@ export default function VoucherDetailPage() {
   const [editRefNo, setEditRefNo] = useState("");
   const [editNarration, setEditNarration] = useState("");
   const [editAmountRupees, setEditAmountRupees] = useState("");
+  const [accounts, setAccounts] = useState<
+    Array<{ id: string; code: string; name: string; subGroup: string; isPartyControl: boolean }>
+  >([]);
+  const [parties, setParties] = useState<
+    Array<{ id: string; name: string; partyType: string; accountId: string }>
+  >([]);
+  const [editCashBankAccountId, setEditCashBankAccountId] = useState("");
+  const [editTargetKind, setEditTargetKind] = useState<"PARTY" | "LEDGER">("PARTY");
+  const [editPartyId, setEditPartyId] = useState("");
+  const [editCounterAccountId, setEditCounterAccountId] = useState("");
+  const [editFromAccountId, setEditFromAccountId] = useState("");
+  const [editToAccountId, setEditToAccountId] = useState("");
   const [phoneEdits, setPhoneEdits] = useState<
     Record<string, { color: string; conditionNotes: string }>
   >({});
@@ -182,10 +195,51 @@ export default function VoucherDetailPage() {
 
   function startEdit() {
     if (!voucher || voucher.taxPostedAt) return;
+    if (voucher.voucherType === "PURCHASE") {
+      router.push(`/purchases/new?edit=${encodeURIComponent(voucher.voucherNumber)}`);
+      return;
+    }
+    if (voucher.voucherType === "SALES") {
+      router.push(`/sales/new?edit=${encodeURIComponent(voucher.voucherNumber)}`);
+      return;
+    }
     setEditDate(voucher.voucherDate.slice(0, 10));
     setEditRefNo(voucher.referenceNo ?? "");
     setEditNarration(voucher.narration ?? "");
     setEditAmountRupees((Number(voucher.totalPaise) / 100).toFixed(2));
+
+    if (
+      (voucher.voucherType === "RECEIPT" ||
+        voucher.voucherType === "PAYMENT" ||
+        voucher.voucherType === "CONTRA") &&
+      voucher.ledgerEntries.length === 2
+    ) {
+      if (accounts.length === 0 || parties.length === 0) {
+        Promise.all([
+          fetch("/api/accounts").then((r) => r.json()),
+          fetch("/api/parties").then((r) => r.json()),
+        ]).then(([accData, partyData]) => {
+          setAccounts(accData.accounts ?? []);
+          setParties(partyData.parties ?? []);
+        });
+      }
+      const debitEntry = voucher.ledgerEntries.find((l) => BigInt(l.debitPaise) > 0n);
+      const creditEntry = voucher.ledgerEntries.find((l) => BigInt(l.creditPaise) > 0n);
+      if (voucher.voucherType === "CONTRA") {
+        setEditToAccountId(debitEntry?.account.id ?? "");
+        setEditFromAccountId(creditEntry?.account.id ?? "");
+      } else {
+        const isReceipt = voucher.voucherType === "RECEIPT";
+        const cashBankEntry = isReceipt ? debitEntry : creditEntry;
+        const counterEntry = isReceipt ? creditEntry : debitEntry;
+        setEditCashBankAccountId(cashBankEntry?.account.id ?? "");
+        setEditCounterAccountId(counterEntry?.account.id ?? "");
+        const pId = counterEntry?.party?.id ?? voucher.party?.id ?? "";
+        setEditPartyId(pId);
+        setEditTargetKind(pId ? "PARTY" : "LEDGER");
+      }
+    }
+
     const map: Record<string, { color: string; conditionNotes: string }> = {};
     for (const p of voucher.purchasedPhones) {
       map[p.id] = {
@@ -212,6 +266,10 @@ export default function VoucherDetailPage() {
           voucher.voucherType === "CONTRA") &&
         voucher.ledgerEntries.length === 2;
 
+      const isContra = voucher.voucherType === "CONTRA";
+      const isReceiptOrPayment =
+        voucher.voucherType === "RECEIPT" || voucher.voucherType === "PAYMENT";
+
       const res = await fetch(
         `/api/vouchers/${encodeURIComponent(voucher.voucherNumber)}`,
         {
@@ -222,6 +280,19 @@ export default function VoucherDetailPage() {
             referenceNo: editRefNo,
             narration: editNarration,
             ...(canEditAmount ? { amountRupees: editAmountRupees } : {}),
+            ...(canEditAmount && isContra
+              ? {
+                  fromAccountId: editFromAccountId,
+                  toAccountId: editToAccountId,
+                }
+              : {}),
+            ...(canEditAmount && isReceiptOrPayment
+              ? {
+                  cashBankAccountId: editCashBankAccountId,
+                  partyId: editTargetKind === "PARTY" ? editPartyId || null : null,
+                  counterAccountId: editCounterAccountId,
+                }
+              : {}),
             ...(voucher.purchasedPhones.length > 0
               ? {
                   phoneUpdates: Object.entries(phoneEdits).map(([id, val]) => ({
@@ -582,6 +653,133 @@ export default function VoucherDetailPage() {
                       </div>
                     )}
                   </div>
+
+                  {canEditSimpleAmount && voucher.voucherType === "CONTRA" && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 border-t pt-3">
+                      <div>
+                        <Label className="text-xs">From Account (Credit — Cash / Bank)</Label>
+                        <SearchableSelect
+                          value={editFromAccountId}
+                          onValueChange={setEditFromAccountId}
+                          placeholder="Select source account..."
+                          searchPlaceholder="Search account..."
+                          required
+                          options={accounts
+                            .filter((a) => a.subGroup === "CASH" || a.subGroup === "BANK")
+                            .map((a) => ({
+                              value: a.id,
+                              label: `${a.code} — ${a.name}`,
+                            }))}
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs">To Account (Debit — Cash / Bank)</Label>
+                        <SearchableSelect
+                          value={editToAccountId}
+                          onValueChange={setEditToAccountId}
+                          placeholder="Select destination account..."
+                          searchPlaceholder="Search account..."
+                          required
+                          options={accounts
+                            .filter((a) => a.subGroup === "CASH" || a.subGroup === "BANK")
+                            .map((a) => ({
+                              value: a.id,
+                              label: `${a.code} — ${a.name}`,
+                            }))}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {canEditSimpleAmount &&
+                    (voucher.voucherType === "RECEIPT" ||
+                      voucher.voucherType === "PAYMENT") && (
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 border-t pt-3">
+                        <div>
+                          <Label className="text-xs">
+                            {voucher.voucherType === "RECEIPT"
+                              ? "Received Into (Cash / Bank)"
+                              : "Paid From (Cash / Bank)"}
+                          </Label>
+                          <SearchableSelect
+                            value={editCashBankAccountId}
+                            onValueChange={setEditCashBankAccountId}
+                            placeholder="Select Cash / Bank..."
+                            searchPlaceholder="Search account..."
+                            required
+                            options={accounts
+                              .filter((a) => a.subGroup === "CASH" || a.subGroup === "BANK")
+                              .map((a) => ({
+                                value: a.id,
+                                label: `${a.code} — ${a.name}`,
+                              }))}
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs">
+                            {voucher.voucherType === "RECEIPT"
+                              ? "Received From"
+                              : "Paid To"}
+                          </Label>
+                          <SearchableSelect
+                            value={editTargetKind}
+                            onValueChange={(v) => {
+                              const next = (v as "PARTY" | "LEDGER") || "PARTY";
+                              setEditTargetKind(next);
+                              setEditPartyId("");
+                              setEditCounterAccountId("");
+                            }}
+                            clearable={false}
+                            options={[
+                              { value: "PARTY", label: "Party (Customer / Supplier)" },
+                              { value: "LEDGER", label: "Other Ledger Account" },
+                            ]}
+                          />
+                        </div>
+                        {editTargetKind === "PARTY" ? (
+                          <div>
+                            <Label className="text-xs">Party</Label>
+                            <SearchableSelect
+                              value={editPartyId}
+                              onValueChange={(v) => {
+                                setEditPartyId(v);
+                                const p = parties.find((x) => x.id === v);
+                                if (p) setEditCounterAccountId(p.accountId);
+                              }}
+                              placeholder="Select party..."
+                              searchPlaceholder="Search party..."
+                              required
+                              options={parties.map((p) => ({
+                                value: p.id,
+                                label: `${p.name} (${formatEnumLabel(p.partyType)})`,
+                              }))}
+                            />
+                          </div>
+                        ) : (
+                          <div>
+                            <Label className="text-xs">Ledger Account</Label>
+                            <SearchableSelect
+                              value={editCounterAccountId}
+                              onValueChange={setEditCounterAccountId}
+                              placeholder="Select account..."
+                              searchPlaceholder="Search account..."
+                              required
+                              options={accounts
+                                .filter(
+                                  (a) =>
+                                    a.subGroup !== "CASH" &&
+                                    a.subGroup !== "BANK" &&
+                                    !a.isPartyControl
+                                )
+                                .map((a) => ({
+                                  value: a.id,
+                                  label: `${a.code} — ${a.name}`,
+                                }))}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                   <div>
                     <Label className="text-xs">Narration</Label>

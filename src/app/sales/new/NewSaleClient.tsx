@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VoucherNav } from "@/components/VoucherNav";
 import { Button } from "@/components/ui/button";
@@ -84,6 +85,8 @@ export interface NewSaleInitialData {
 }
 
 export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialData }) {
+  const router = useRouter();
+  const [editingVoucherNumber, setEditingVoucherNumber] = useState<string | null>(null);
   const [voucherDate, setVoucherDate] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
   const [items, setItems] = useState<Item[]>(initialData?.items ?? []);
@@ -160,10 +163,145 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
   }
 
   useEffect(() => {
-    setVoucherDate(new Date().toISOString().slice(0, 10));
-    if (!initialData) {
-      loadAll();
+    const editParam = new URLSearchParams(window.location.search).get("edit");
+
+    async function init() {
+      if (!editParam) {
+        setVoucherDate(new Date().toISOString().slice(0, 10));
+      }
+      let cbAccounts = initialData?.cashBankAccounts ?? [];
+      if (!initialData) {
+        await loadAll();
+      }
+      if (!editParam) return;
+
+      const res = await fetch(`/api/vouchers/${encodeURIComponent(editParam)}`);
+      const data = await res.json();
+      if (!res.ok || !data.voucher) {
+        setError(data.error || "Failed to load sale for editing.");
+        return;
+      }
+      const v = data.voucher;
+      if (v.voucherType !== "SALES") {
+        setError(`Voucher ${v.voucherNumber} is not a Sales voucher.`);
+        return;
+      }
+      if (v.taxPostedAt) {
+        setError(`Voucher ${v.voucherNumber} is already posted for tax and cannot be edited.`);
+        return;
+      }
+
+      setEditingVoucherNumber(v.voucherNumber);
+      setVoucherDate(v.voucherDate.slice(0, 10));
+
+      // Merge soldPhones from this voucher into inStockPhones so their IMEIs remain selectable
+      if (Array.isArray(v.soldPhones) && v.soldPhones.length > 0) {
+        setInStockPhones((prev) => {
+          const existingIds = new Set(prev.map((u) => u.id));
+          const extra: InStockPhone[] = v.soldPhones
+            .filter((sp: { id: string }) => !existingIds.has(sp.id))
+            .map((sp: {
+              id: string;
+              imei: string;
+              color: string | null;
+              itemMasterId: string;
+              itemType: string;
+              purchaseCostPaise: string;
+              refurbCostPaise: string;
+              itemMaster: { name: string; defaultSalePaise?: string | null };
+            }) => ({
+              id: sp.id,
+              imei: sp.imei,
+              color: sp.color,
+              itemMasterId: sp.itemMasterId,
+              itemType: sp.itemType,
+              purchaseCostPaise: sp.purchaseCostPaise ?? "0",
+              refurbCostPaise: sp.refurbCostPaise ?? "0",
+              itemMaster: {
+                name: sp.itemMaster.name,
+                defaultSalePaise: sp.itemMaster.defaultSalePaise ?? null,
+              },
+            }));
+          return [...extra, ...prev];
+        });
+      }
+
+      if (Array.isArray(v.saleLines) && v.saleLines.length > 0) {
+        setLines(
+          v.saleLines.map((sl: {
+            itemMaster: { id: string };
+            imei: string | null;
+            quantity: number;
+            unitPricePaise: string;
+          }) => ({
+            itemMasterId: sl.itemMaster.id,
+            imei: sl.imei ?? "",
+            quantity: String(sl.quantity),
+            unitPriceRupees: (Number(sl.unitPricePaise) / 100).toFixed(2),
+          }))
+        );
+      }
+
+      // Customer vs FinanceCo
+      const finCoId = v.emiRecord?.financeCompany?.id ?? null;
+      if (v.party?.id && v.party.id !== finCoId) {
+        setCustomerId(v.party.id);
+      } else {
+        setCustomerId("");
+      }
+
+      // Payment legs from ledgerEntries
+      if (cbAccounts.length === 0) {
+        const aRes = await fetch("/api/accounts").then((r) => r.json());
+        cbAccounts = (aRes.accounts ?? []).filter(
+          (a: Account) => a.subGroup === "CASH" || a.subGroup === "BANK"
+        );
+      }
+      const cbIds = new Set(cbAccounts.map((a) => a.id));
+      let cashBankPaise = 0n;
+      let creditPaise = 0n;
+      for (const le of v.ledgerEntries ?? []) {
+        const d = BigInt(le.debitPaise);
+        if (d <= 0n) continue;
+        if (cbIds.has(le.account.id)) {
+          cashBankPaise += d;
+        } else if (le.party?.id && le.party.id !== finCoId && le.account.code !== "1102") {
+          creditPaise += d;
+        }
+      }
+      if (
+        v.referenceNo === "UPI" ||
+        v.referenceNo === "CARD" ||
+        v.referenceNo === "BANK" ||
+        v.referenceNo === "CASH"
+      ) {
+        setPaymentMethod(v.referenceNo as PaymentMethod);
+      } else {
+        setPaymentMethod("CASH");
+      }
+      setCashRupees(cashBankPaise > 0n ? (Number(cashBankPaise) / 100).toFixed(2) : "");
+      setCreditRupees(creditPaise > 0n ? (Number(creditPaise) / 100).toFixed(2) : "");
+
+      if (Array.isArray(v.exchangeTradeIns) && v.exchangeTradeIns.length > 0) {
+        const ex = v.exchangeTradeIns[0];
+        setHasExchange(true);
+        setExItemMasterId(ex.itemMasterId);
+        setExImei(ex.imei);
+        setExValuationRupees((Number(ex.valuationPaise) / 100).toFixed(2));
+      } else {
+        setHasExchange(false);
+      }
+
+      if (v.emiRecord) {
+        setHasEmi(true);
+        setEmiFinanceCoId(v.emiRecord.financeCompany.id);
+        setEmiRupees((Number(v.emiRecord.principalPaise) / 100).toFixed(2));
+      } else {
+        setHasEmi(false);
+      }
     }
+
+    init();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -251,8 +389,11 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
         cashBankAccounts,
         paymentMethod
       );
-      const res = await fetch("/api/sales", {
-        method: "POST",
+      const url = editingVoucherNumber
+        ? `/api/sales/${encodeURIComponent(editingVoucherNumber)}`
+        : "/api/sales";
+      const res = await fetch(url, {
+        method: editingVoucherNumber ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           invoiceType,
@@ -283,9 +424,12 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
       });
       const data = await res.json();
       if (!res.ok) {
-        const msg = data.error || "Failed to post sale";
+        const msg = data.error || "Failed to save sale";
         setError(msg);
         toast.error("Sale failed", msg);
+      } else if (editingVoucherNumber) {
+        toast.success(`Updated ${data.voucher.voucherNumber}`, "Stock & ledger re-posted.");
+        router.push(`/vouchers/${encodeURIComponent(data.voucher.voucherNumber)}`);
       } else {
         setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Bill ${data.voucher.voucherNumber} saved!`);
@@ -311,8 +455,17 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
       <VoucherNav voucherType="SALES" lastPostedNumber={lastPostedNumber} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Sale</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold tracking-tight">
+            {editingVoucherNumber ? `Edit Sale ${editingVoucherNumber}` : "Sale"}
+          </h1>
+          {editingVoucherNumber && (
+            <Link href={`/vouchers/${encodeURIComponent(editingVoucherNumber)}`}>
+              <Button type="button" variant="outline" size="sm">
+                Cancel Edit
+              </Button>
+            </Link>
+          )}
         </div>
         <div className="flex items-center gap-2">
           {selectedLineItems.length === 0 ? (
@@ -878,7 +1031,11 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
         </Card>
 
         <Button type="submit" size="lg" className="w-full md:w-auto h-12 px-8 text-base" disabled={submitting}>
-          {submitting ? "Saving Bill..." : "Complete & Save Bill"}
+          {submitting
+            ? "Saving Bill..."
+            : editingVoucherNumber
+              ? "Update & Re-post Bill"
+              : "Complete & Save Bill"}
         </Button>
       </form>
     </div>

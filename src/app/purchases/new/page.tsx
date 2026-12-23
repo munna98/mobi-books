@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VoucherNav } from "@/components/VoucherNav";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,8 @@ interface WalkInPhoneLine {
 }
 
 export default function NewPurchasePage() {
+  const router = useRouter();
+  const [editingVoucherNumber, setEditingVoucherNumber] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [suppliers, setSuppliers] = useState<Party[]>([]);
   const [cashBankAccounts, setCashBankAccounts] = useState<Account[]>([]);
@@ -100,13 +103,21 @@ export default function NewPurchasePage() {
   const [isGstRegistered, setIsGstRegistered] = useState(true);
 
   useEffect(() => {
-    setVoucherDate(new Date().toISOString().slice(0, 10));
+    const editParam = new URLSearchParams(window.location.search).get("edit");
+    if (!editParam) {
+      queueMicrotask(() => setVoucherDate(new Date().toISOString().slice(0, 10)));
+    }
     Promise.all([
       fetch("/api/items").then((r) => r.json()),
       fetch("/api/parties").then((r) => r.json()),
       fetch("/api/accounts").then((r) => r.json()),
       fetch("/api/tenant/settings").then((r) => r.json()),
-    ]).then(([itemData, partyData, accData, tenantData]) => {
+      editParam
+        ? fetch(`/api/vouchers/${encodeURIComponent(editParam)}`).then((r) =>
+            r.json().then((d) => ({ ok: r.ok, d }))
+          )
+        : Promise.resolve(null),
+    ]).then(([itemData, partyData, accData, tenantData, editRes]) => {
       setIsGstRegistered(
         Boolean(tenantData.tenant?.isGstRegistered ?? tenantData.tenant?.gstin)
       );
@@ -130,13 +141,106 @@ export default function NewPurchasePage() {
       );
       setSuppliers(sups);
 
-      const cb = (accData.accounts ?? []).filter(
+      const cb: Account[] = (accData.accounts ?? []).filter(
         (a: Account) => a.subGroup === "CASH" || a.subGroup === "BANK"
       );
       setCashBankAccounts(cb);
       if (cb.length > 0) {
         setCashBankAccountId(cb[0].id);
         setUsedPaymentAccountId(cb[0].id);
+      }
+
+      if (editRes && editRes.ok && editRes.d?.voucher) {
+        const v = editRes.d.voucher;
+        if (v.voucherType !== "PURCHASE") {
+          setError(`Voucher ${v.voucherNumber} is not a Purchase voucher.`);
+          return;
+        }
+        if (v.taxPostedAt) {
+          setError(`Voucher ${v.voucherNumber} is already posted for tax and cannot be edited.`);
+          return;
+        }
+        setEditingVoucherNumber(v.voucherNumber);
+        setVoucherDate(v.voucherDate.slice(0, 10));
+        setReferenceNo(v.referenceNo ?? "");
+
+        const phoneMap = new Map<string, { color?: string | null; conditionNotes?: string | null }>();
+        for (const p of v.purchasedPhones ?? []) {
+          phoneMap.set(p.imei, p);
+        }
+
+        if (v.walkInSeller) {
+          setSourceId("__walkin__");
+          setSellerName(v.walkInSeller.sellerName ?? "");
+          setSellerPhone(v.walkInSeller.sellerPhone ?? "");
+          setIdProofType(v.walkInSeller.idProofType ?? "Aadhaar");
+          setIdProofNumber(v.walkInSeller.idProofNumber ?? "");
+          setSellerAddress(v.walkInSeller.sellerAddress ?? "");
+          setDeclarationSigned(Boolean(v.walkInSeller.declarationSigned));
+
+          const creditEntry = (v.ledgerEntries ?? []).find(
+            (le: { creditPaise: string }) => BigInt(le.creditPaise) > 0n
+          );
+          if (creditEntry?.account?.id) {
+            setUsedPaymentAccountId(creditEntry.account.id);
+          }
+
+          if (Array.isArray(v.purchaseLines) && v.purchaseLines.length > 0) {
+            setWalkInPhones(
+              v.purchaseLines.map(
+                (pl: {
+                  itemMaster: { id: string };
+                  imei: string | null;
+                  unitPricePaise: string;
+                }) => {
+                  const unit = pl.imei ? phoneMap.get(pl.imei) : undefined;
+                  return {
+                    itemMasterId: pl.itemMaster.id,
+                    imei: pl.imei ?? "",
+                    color: unit?.color ?? "",
+                    purchaseCostRupees: (Number(pl.unitPricePaise) / 100).toFixed(2),
+                    conditionNotes: unit?.conditionNotes ?? "",
+                  };
+                }
+              )
+            );
+          }
+        } else if (v.party?.id) {
+          setSourceId(v.party.id);
+          const creditEntry = (v.ledgerEntries ?? []).find(
+            (le: { creditPaise: string }) => BigInt(le.creditPaise) > 0n
+          );
+          const isCashBank =
+            creditEntry && cb.some((a) => a.id === creditEntry.account.id);
+          if (isCashBank) {
+            setPaymentMode("CASH_BANK");
+            setCashBankAccountId(creditEntry.account.id);
+          } else {
+            setPaymentMode("CREDIT");
+          }
+
+          if (Array.isArray(v.purchaseLines) && v.purchaseLines.length > 0) {
+            setLines(
+              v.purchaseLines.map(
+                (pl: {
+                  itemMaster: { id: string };
+                  quantity: number;
+                  unitPricePaise: string;
+                  imei: string | null;
+                }) => {
+                  const unit = pl.imei ? phoneMap.get(pl.imei) : undefined;
+                  return {
+                    itemMasterId: pl.itemMaster.id,
+                    quantity: String(pl.quantity),
+                    unitPriceRupees: (Number(pl.unitPricePaise) / 100).toFixed(2),
+                    imei: pl.imei ?? "",
+                    color: unit?.color ?? "",
+                  };
+                }
+              )
+            );
+          }
+        }
       }
     });
   }, []);
@@ -254,8 +358,11 @@ export default function NewPurchasePage() {
     setSuccessMsg(null);
     setSubmitting(true);
     try {
-      const res = await fetch("/api/purchases", {
-        method: "POST",
+      const url = editingVoucherNumber
+        ? `/api/purchases/${encodeURIComponent(editingVoucherNumber)}`
+        : "/api/purchases";
+      const res = await fetch(url, {
+        method: editingVoucherNumber ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "SUPPLIER",
@@ -269,9 +376,12 @@ export default function NewPurchasePage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        const msg = data.error || "Failed to post supplier purchase";
+        const msg = data.error || "Failed to save supplier purchase";
         setError(msg);
         toast.error("Purchase failed", msg);
+      } else if (editingVoucherNumber) {
+        toast.success(`Updated ${data.voucher.voucherNumber}`, "Stock & ledger re-posted.");
+        router.push(`/vouchers/${encodeURIComponent(data.voucher.voucherNumber)}`);
       } else {
         setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Posted ${data.voucher.voucherNumber} and updated stock.`);
@@ -290,8 +400,11 @@ export default function NewPurchasePage() {
     setSuccessMsg(null);
     setSubmitting(true);
     try {
-      const res = await fetch("/api/purchases", {
-        method: "POST",
+      const url = editingVoucherNumber
+        ? `/api/purchases/${encodeURIComponent(editingVoucherNumber)}`
+        : "/api/purchases";
+      const res = await fetch(url, {
+        method: editingVoucherNumber ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "WALK_IN_USED",
@@ -308,9 +421,12 @@ export default function NewPurchasePage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        const msg = data.error || "Failed to post used phone purchase";
+        const msg = data.error || "Failed to save used phone purchase";
         setError(msg);
         toast.error("Used phone purchase failed", msg);
+      } else if (editingVoucherNumber) {
+        toast.success(`Updated ${data.voucher.voucherNumber}`, "Stock & ledger re-posted.");
+        router.push(`/vouchers/${encodeURIComponent(data.voucher.voucherNumber)}`);
       } else {
         setLastPostedNumber(data.voucher.voucherNumber);
         const msg = `Posted ${data.voucher.voucherNumber} (${walkInPhones.length} phone${
@@ -338,8 +454,17 @@ export default function NewPurchasePage() {
       <VoucherNav voucherType="PURCHASE" lastPostedNumber={lastPostedNumber} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Buy Stock</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold tracking-tight">
+            {editingVoucherNumber ? `Edit Purchase ${editingVoucherNumber}` : "Buy Stock"}
+          </h1>
+          {editingVoucherNumber && (
+            <Link href={`/vouchers/${encodeURIComponent(editingVoucherNumber)}`}>
+              <Button type="button" variant="outline" size="sm">
+                Cancel Edit
+              </Button>
+            </Link>
+          )}
         </div>
         {isWalkIn ? (
           <Badge variant="warning" className="px-3 py-1">
@@ -765,7 +890,11 @@ export default function NewPurchasePage() {
                   </span>
                 </div>
                 <Button type="submit" size="lg" className="h-11 px-6" disabled={submitting}>
-                  {submitting ? "Saving..." : "Save Supplier Purchase"}
+                  {submitting
+                    ? "Saving..."
+                    : editingVoucherNumber
+                      ? "Update Supplier Purchase"
+                      : "Save Supplier Purchase"}
                 </Button>
               </div>
             </form>
@@ -1028,7 +1157,11 @@ export default function NewPurchasePage() {
               </label>
 
               <Button type="submit" size="lg" className="h-11 px-6" disabled={submitting}>
-                {submitting ? "Posting..." : "Post Used Phone Purchase"}
+                {submitting
+                  ? "Saving..."
+                  : editingVoucherNumber
+                    ? "Update Used Phone Purchase"
+                    : "Post Used Phone Purchase"}
               </Button>
             </form>
           </CardContent>

@@ -362,35 +362,165 @@ export async function PATCH(
         }
       }
 
-      // Allow editing amount on simple 2-line ledger vouchers (CONTRA, RECEIPT, PAYMENT)
+      // Allow editing amount, accounts, and party on simple 2-line ledger vouchers (CONTRA, RECEIPT, PAYMENT)
       if (
-        body.amountRupees !== undefined &&
         (existing.voucherType === "CONTRA" ||
           existing.voucherType === "RECEIPT" ||
           existing.voucherType === "PAYMENT") &&
         existing.ledgerEntries.length === 2
       ) {
-        const amountPaise = rupeesToPaise(String(body.amountRupees));
-        if (amountPaise <= 0n) {
-          throw new Error("Amount must be greater than zero.");
-        }
         const debitEntry = existing.ledgerEntries.find((l) => l.debitPaise > 0n);
         const creditEntry = existing.ledgerEntries.find((l) => l.creditPaise > 0n);
         if (!debitEntry || !creditEntry) {
           throw new Error("Cannot update unbalanced voucher entries.");
         }
-        await tx.ledgerEntry.update({
-          where: { id: debitEntry.id },
-          data: { debitPaise: amountPaise, creditPaise: 0n },
-        });
-        await tx.ledgerEntry.update({
-          where: { id: creditEntry.id },
-          data: { debitPaise: 0n, creditPaise: amountPaise },
-        });
-        await tx.voucher.update({
-          where: { id: existing.id },
-          data: { totalPaise: amountPaise },
-        });
+
+        const amountPaise =
+          body.amountRupees !== undefined
+            ? rupeesToPaise(String(body.amountRupees))
+            : existing.totalPaise;
+        if (amountPaise <= 0n) {
+          throw new Error("Amount must be greater than zero.");
+        }
+
+        if (existing.voucherType === "CONTRA") {
+          const toAccountId = body.toAccountId
+            ? String(body.toAccountId)
+            : debitEntry.accountId;
+          const fromAccountId = body.fromAccountId
+            ? String(body.fromAccountId)
+            : creditEntry.accountId;
+
+          if (toAccountId === fromAccountId) {
+            throw new Error("Select two different Cash/Bank accounts for Contra.");
+          }
+
+          const accs = await tx.ledgerAccount.findMany({
+            where: {
+              tenantId: session.tenantId,
+              id: { in: [toAccountId, fromAccountId] },
+            },
+          });
+          if (accs.length !== 2) {
+            throw new Error("Invalid Cash/Bank account selected.");
+          }
+          for (const acc of accs) {
+            if (acc.subGroup !== "CASH" && acc.subGroup !== "BANK") {
+              throw new Error(
+                `Contra voucher only allows Cash or Bank accounts ("${acc.name}" is ${acc.subGroup}).`
+              );
+            }
+          }
+
+          await tx.ledgerEntry.update({
+            where: { id: debitEntry.id },
+            data: { accountId: toAccountId, debitPaise: amountPaise, creditPaise: 0n },
+          });
+          await tx.ledgerEntry.update({
+            where: { id: creditEntry.id },
+            data: { accountId: fromAccountId, debitPaise: 0n, creditPaise: amountPaise },
+          });
+          await tx.voucher.update({
+            where: { id: existing.id },
+            data: { totalPaise: amountPaise },
+          });
+        } else {
+          // RECEIPT or PAYMENT
+          const isReceipt = existing.voucherType === "RECEIPT";
+          const currentCashBankEntry = isReceipt ? debitEntry : creditEntry;
+          const currentCounterEntry = isReceipt ? creditEntry : debitEntry;
+
+          const cashBankAccountId = body.cashBankAccountId
+            ? String(body.cashBankAccountId)
+            : currentCashBankEntry.accountId;
+
+          const cashBankAcc = await tx.ledgerAccount.findUnique({
+            where: { id: cashBankAccountId },
+          });
+          if (
+            !cashBankAcc ||
+            cashBankAcc.tenantId !== session.tenantId ||
+            (cashBankAcc.subGroup !== "CASH" && cashBankAcc.subGroup !== "BANK")
+          ) {
+            throw new Error("Selected mode account must be a Cash or Bank account.");
+          }
+
+          const nextPartyId =
+            body.partyId !== undefined
+              ? body.partyId
+                ? String(body.partyId)
+                : null
+              : existing.partyId;
+
+          let counterAccountId = body.counterAccountId
+            ? String(body.counterAccountId)
+            : currentCounterEntry.accountId;
+
+          if (nextPartyId) {
+            const party = await tx.party.findUnique({ where: { id: nextPartyId } });
+            if (!party || party.tenantId !== session.tenantId) {
+              throw new Error("Selected party not found.");
+            }
+            if (body.partyId !== undefined && !body.counterAccountId) {
+              counterAccountId = party.accountId;
+            }
+          } else {
+            const counterAcc = await tx.ledgerAccount.findUnique({
+              where: { id: counterAccountId },
+            });
+            if (!counterAcc || counterAcc.tenantId !== session.tenantId) {
+              throw new Error("Selected counter account not found.");
+            }
+            if (counterAcc.isPartyControl) {
+              throw new Error("Select a Party when using a party control account.");
+            }
+          }
+
+          // Handle existing bill allocations if party or amount changed
+          const existingAllocs = await tx.billAllocation.findMany({
+            where: { sourceVoucherId: existing.id },
+          });
+          if (existingAllocs.length > 0) {
+            if (nextPartyId !== existing.partyId) {
+              await tx.billAllocation.deleteMany({
+                where: { sourceVoucherId: existing.id },
+              });
+            } else {
+              const allocSum = existingAllocs.reduce((s, a) => s + a.amountPaise, 0n);
+              if (amountPaise < allocSum) {
+                throw new Error(
+                  "Amount cannot be less than existing bill allocations on this voucher."
+                );
+              }
+            }
+          }
+
+          await tx.ledgerEntry.update({
+            where: { id: currentCashBankEntry.id },
+            data: {
+              accountId: cashBankAccountId,
+              partyId: null,
+              debitPaise: isReceipt ? amountPaise : 0n,
+              creditPaise: isReceipt ? 0n : amountPaise,
+            },
+          });
+          await tx.ledgerEntry.update({
+            where: { id: currentCounterEntry.id },
+            data: {
+              accountId: counterAccountId,
+              partyId: nextPartyId,
+              debitPaise: isReceipt ? 0n : amountPaise,
+              creditPaise: isReceipt ? amountPaise : 0n,
+            },
+          });
+          await tx.voucher.update({
+            where: { id: existing.id },
+            data: {
+              partyId: nextPartyId,
+              totalPaise: amountPaise,
+            },
+          });
+        }
       }
 
       // Allow editing lines on JOURNAL vouchers
