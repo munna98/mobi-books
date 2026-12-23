@@ -85,6 +85,11 @@ interface VoucherDetail {
     purchaseCostPaise: string;
     itemMaster: { id: string; name: string };
   }>;
+  soldPhones?: Array<{
+    id: string;
+    imei: string;
+    color: string | null;
+  }>;
   exchangeTradeIns: Array<{
     id: string;
     imei: string;
@@ -781,7 +786,10 @@ export default function VoucherDetailPage() {
                           {sl.imei || "—"}
                         </TableCell>
                         <TableCell className="text-slate-600">
-                          {sl.phoneUnit?.color || "—"}
+                          {(sl.imei &&
+                            voucher.soldPhones?.find((p) => p.imei === sl.imei)
+                              ?.color) ||
+                            "—"}
                         </TableCell>
                         <TableCell className="text-right">{sl.quantity}</TableCell>
                         <TableCell className="text-right">
