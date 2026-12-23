@@ -40,7 +40,6 @@ const voucherDetailInclude = {
   saleLines: {
     include: {
       itemMaster: { select: { id: true, name: true, itemType: true } },
-      phoneUnit: { select: { id: true, imei: true, color: true } },
       taxSlab: { select: { id: true, name: true, rateBps: true } },
     },
   },

@@ -76,7 +76,6 @@ interface VoucherDetail {
     totalPaise: string;
     imei: string | null;
     itemMaster: { id: string; name: string; itemType: string };
-    phoneUnit: { id: string; imei: string; color: string | null } | null;
   }>;
   purchasedPhones: Array<{
     id: string;
