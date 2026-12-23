@@ -14,6 +14,8 @@ export async function GET(req: NextRequest) {
     const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
     const voucherType = req.nextUrl.searchParams.get("voucherType") as VoucherType | null;
     const taxStatus = req.nextUrl.searchParams.get("taxStatus"); // "POSTED" | "UNPOSTED" | null
+    const rawLimit = Number(req.nextUrl.searchParams.get("limit") ?? "50");
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 100) : 50;
 
     const vouchers = await prisma.voucher.findMany({
       where: {
@@ -38,7 +40,7 @@ export async function GET(req: NextRequest) {
         party: { select: { id: true, name: true, partyType: true } },
       },
       orderBy: [{ voucherDate: "desc" }, { createdAt: "desc" }],
-      take: 50,
+      take: limit,
     });
 
     return jsonOk({ vouchers });

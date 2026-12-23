@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { VoucherType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
 import { getFinancialYear, rupeesToPaise } from "@/lib/money";
@@ -77,6 +78,37 @@ async function findVoucherByIdOrNumber(tenantId: string, idOrNumber: string) {
   });
 }
 
+async function findAdjacentVoucher(
+  tenantId: string,
+  anchor: { id: string; voucherDate: Date; createdAt: Date; voucherType: VoucherType },
+  direction: "prev" | "next",
+  sameTypeOnly: boolean
+) {
+  const op = direction === "prev" ? "lt" : "gt";
+  const sort = direction === "prev" ? "desc" : "asc";
+  return prisma.voucher.findFirst({
+    where: {
+      tenantId,
+      ...(sameTypeOnly ? { voucherType: anchor.voucherType } : {}),
+      OR: [
+        { voucherDate: { [op]: anchor.voucherDate } },
+        { voucherDate: anchor.voucherDate, createdAt: { [op]: anchor.createdAt } },
+        {
+          voucherDate: anchor.voucherDate,
+          createdAt: anchor.createdAt,
+          id: { [op]: anchor.id },
+        },
+      ],
+    },
+    orderBy: [{ voucherDate: sort }, { createdAt: sort }, { id: sort }],
+    select: {
+      voucherNumber: true,
+      voucherType: true,
+      voucherDate: true,
+    },
+  });
+}
+
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -90,7 +122,18 @@ export async function GET(
     if (!voucher) {
       return jsonError("Voucher not found.", 404);
     }
-    return jsonOk({ voucher });
+
+    const [prevByType, nextByType, prevAll, nextAll] = await Promise.all([
+      findAdjacentVoucher(session.tenantId, voucher, "prev", true),
+      findAdjacentVoucher(session.tenantId, voucher, "next", true),
+      findAdjacentVoucher(session.tenantId, voucher, "prev", false),
+      findAdjacentVoucher(session.tenantId, voucher, "next", false),
+    ]);
+
+    return jsonOk({
+      voucher,
+      navigation: { prevByType, nextByType, prevAll, nextAll },
+    });
   } catch (err) {
     return jsonError(
       err instanceof Error ? err.message : "Failed to load voucher",

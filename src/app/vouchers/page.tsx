@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { formatEnumLabel } from "@/lib/utils";
+import { VoucherNav, VOUCHER_NAV_ITEMS } from "@/components/VoucherNav";
 import {
   Table,
   TableBody,
@@ -40,14 +41,21 @@ export default function VouchersLookupPage() {
   const router = useRouter();
   const [jumpNumber, setJumpNumber] = useState("");
   const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<string>("");
   const [taxFilter, setTaxFilter] = useState<"" | "UNPOSTED" | "POSTED">("");
   const [vouchers, setVouchers] = useState<VoucherListItem[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("type");
+    if (t) setTypeFilter(t);
+  }, []);
+
+  useEffect(() => {
     let ignore = false;
     const params = new URLSearchParams();
     if (query.trim()) params.set("q", query.trim());
+    if (typeFilter) params.set("voucherType", typeFilter);
     if (taxFilter) params.set("taxStatus", taxFilter);
     fetch(`/api/vouchers?${params.toString()}`)
       .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
@@ -60,7 +68,7 @@ export default function VouchersLookupPage() {
     return () => {
       ignore = true;
     };
-  }, [query, taxFilter]);
+  }, [query, typeFilter, taxFilter]);
 
   function handleJump(e: React.FormEvent) {
     e.preventDefault();
@@ -71,6 +79,8 @@ export default function VouchersLookupPage() {
 
   return (
     <div className="space-y-6">
+      <VoucherNav hideLatestShortcut />
+
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Vouchers</h1>
       </div>
@@ -95,33 +105,58 @@ export default function VouchersLookupPage() {
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="text-base">Recent Vouchers ({vouchers.length})</CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <Input
-                className="h-9 pl-8 w-56"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search number or party..."
-              />
+        <CardHeader className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <CardTitle className="text-base">Recent Vouchers ({vouchers.length})</CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Input
+                  className="h-9 pl-8 w-56"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search number or party..."
+                />
+              </div>
+              {(
+                [
+                  { value: "", label: "All" },
+                  { value: "UNPOSTED", label: "Not Posted" },
+                  { value: "POSTED", label: "Posted for Tax" },
+                ] as const
+              ).map((opt) => (
+                <Button
+                  key={opt.label}
+                  type="button"
+                  size="sm"
+                  variant={taxFilter === opt.value ? "default" : "outline"}
+                  onClick={() => setTaxFilter(opt.value)}
+                >
+                  {opt.label}
+                </Button>
+              ))}
             </div>
-            {(
-              [
-                { value: "", label: "All" },
-                { value: "UNPOSTED", label: "Not Posted" },
-                { value: "POSTED", label: "Posted for Tax" },
-              ] as const
-            ).map((opt) => (
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={typeFilter === "" ? "default" : "outline"}
+              className="h-7 px-2.5 text-xs"
+              onClick={() => setTypeFilter("")}
+            >
+              All Types
+            </Button>
+            {VOUCHER_NAV_ITEMS.map((item) => (
               <Button
-                key={opt.label}
+                key={item.type}
                 type="button"
                 size="sm"
-                variant={taxFilter === opt.value ? "default" : "outline"}
-                onClick={() => setTaxFilter(opt.value)}
+                variant={typeFilter === item.type ? "default" : "outline"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setTypeFilter(item.type)}
               >
-                {opt.label}
+                {item.label}
               </Button>
             ))}
           </div>

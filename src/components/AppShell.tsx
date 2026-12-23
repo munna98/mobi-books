@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatEnumLabel } from "@/lib/utils";
 import { PwaInstallBanner, usePwaInstall } from "@/components/PwaRegistrar";
 import {
@@ -30,10 +30,12 @@ import {
   Percent,
   HelpCircle,
   BarChart3,
+  ChevronDown,
   ChevronLeft,
   Download,
   Building2,
   LogOut,
+  User,
 } from "lucide-react";
 
 type Role = "SUPER_ADMIN" | "OWNER" | "ACCOUNTANT" | "COUNTER_STAFF";
@@ -123,16 +125,100 @@ const MOBILE_DOCK = [
   { href: "/vouchers/receipt", label: "Money In", icon: ArrowDownLeft },
 ];
 
+function isItemActive(href: string, pathname: string): boolean {
+  if (href === "/" || href === "/reports" || href === "/vouchers") {
+    return pathname === href;
+  }
+  return pathname.startsWith(href);
+}
+
+const TOP_DIRECT_LINKS: NavItem[] = [
+  { href: "/admin", label: "Manage Clients", icon: Building2, roles: ["SUPER_ADMIN"] },
+  { href: "/sales/new", label: "Sale", icon: Receipt, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+  { href: "/purchases/new", label: "Buy Stock", icon: ShoppingBag, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+  { href: "/repairs", label: "Repairs", icon: Wrench, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+];
+
+interface TopDropdownConfig {
+  id: string;
+  label: string;
+  compactLabel?: string;
+  columns?: 1 | 2;
+  items: NavItem[];
+}
+
+const TOP_DROPDOWNS: TopDropdownConfig[] = [
+  {
+    id: "vouchers",
+    label: "Vouchers",
+    items: [
+      { href: "/vouchers/receipt", label: "Money In", icon: ArrowDownLeft, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+      { href: "/vouchers/payment", label: "Money Out", icon: ArrowUpRight, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+      { href: "/vouchers", label: "Find / Edit Voucher", icon: Receipt },
+      { href: "/vouchers/credit-note", label: "Customer Return", icon: Undo2 },
+      { href: "/vouchers/debit-note", label: "Return to Supplier", icon: Undo2, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/vouchers/contra", label: "Cash ↔ Bank", icon: ArrowLeftRight, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/vouchers/journal", label: "Journal (Dr/Cr)", icon: BookOpen, roles: ["OWNER", "ACCOUNTANT"] },
+    ],
+  },
+  {
+    id: "stock",
+    label: "Stock & Parties",
+    compactLabel: "Stock",
+    items: NAV_GROUPS.find((g) => g.label === "Stock & Parties")?.items ?? [],
+  },
+  {
+    id: "books",
+    label: "Books",
+    items: [
+      { href: "/accounts", label: "Chart of Accounts", icon: Landmark, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/opening-balances", label: "Import Opening Balances", icon: ArrowUpDown, roles: ["OWNER", "ACCOUNTANT"] },
+    ],
+  },
+  {
+    id: "reports",
+    label: "Reports",
+    columns: 2,
+    items: NAV_GROUPS.find((g) => g.label === "Reports")?.items ?? [],
+  },
+];
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuState, setMenuState] = useState<{ id: string; pathname: string } | null>(null);
+  const openMenu = menuState && menuState.pathname === pathname ? menuState.id : null;
+  const setOpenMenu = (id: string | null) =>
+    setMenuState(id ? { id, pathname } : null);
+  const desktopNavRef = useRef<HTMLDivElement>(null);
   const [user, setUser] = useState<{
     name: string;
     role: Role;
     tenantName?: string | null;
   } | null>(null);
   const { canInstall, triggerInstall } = usePwaInstall();
+
+  const filterByRole = (items: NavItem[]) =>
+    items.filter((item) => !item.roles || !user || item.roles.includes(user.role));
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (desktopNavRef.current && !desktopNavRef.current.contains(e.target as Node)) {
+        setMenuState(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuState(null);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openMenu]);
 
   const currentTitle = useMemo(() => {
     if (EXTRA_ROUTE_TITLES[pathname]) return EXTRA_ROUTE_TITLES[pathname];
@@ -249,10 +335,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="space-y-0.5">
               {visibleItems.map((item) => {
                 const Icon = item.icon;
-                const active =
-                  item.href === "/" || item.href === "/reports"
-                    ? pathname === item.href
-                    : pathname.startsWith(item.href);
+                const active = isItemActive(item.href, pathname);
                 return (
                   <Link
                     key={item.href}
@@ -281,7 +364,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isHome = pathname === "/";
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-background text-foreground">
+    <div className="min-h-screen flex flex-col bg-background text-foreground">
       {/* Native-style Mobile Top App Bar */}
       <header className="md:hidden sticky top-0 z-30 bg-sidebar/90 backdrop-blur-lg text-sidebar-foreground border-b border-sidebar-border/80 pt-[env(safe-area-inset-top)] shadow-xs">
         <div className="flex items-center justify-between px-3 h-14">
@@ -332,22 +415,201 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:block w-64 bg-sidebar text-sidebar-foreground border-r border-sidebar-border shrink-0 min-h-screen sticky top-0 h-screen overflow-y-auto z-20">
-        <div className="flex items-center gap-2.5 px-5 py-4 border-b border-sidebar-border">
-          <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-extrabold text-base">
-            ₹
-          </span>
-          <div>
-            <div className="font-bold text-base leading-tight tracking-tight">MobiBooks</div>
-            <div className="text-[11px] text-muted-foreground truncate max-w-[160px]">
-              {user?.tenantName || (user?.role === "SUPER_ADMIN" ? "Platform Admin" : "Shop Billing & Accounts")}
-            </div>
+      {/* Desktop Top Navigation Bar */}
+      <header
+        ref={desktopNavRef}
+        className="hidden md:block sticky top-0 z-30 bg-sidebar/95 backdrop-blur-md text-sidebar-foreground border-b border-sidebar-border"
+      >
+        <div className="max-w-7xl mx-auto px-4 lg:px-6 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 lg:gap-5 min-w-0">
+            <Link
+              href={user?.role === "SUPER_ADMIN" ? "/admin" : "/"}
+              onClick={() => setOpenMenu(null)}
+              className="flex items-center gap-2.5 shrink-0 rounded-lg py-1 pr-1 hover:opacity-85 transition-opacity"
+            >
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-extrabold text-sm shadow-xs">
+                ₹
+              </span>
+              <div className="leading-tight">
+                <div className="font-bold text-sm tracking-tight">MobiBooks</div>
+                <div className="hidden xl:block text-[11px] text-muted-foreground truncate max-w-[140px]">
+                  {user?.tenantName || (user?.role === "SUPER_ADMIN" ? "Platform Admin" : "Shop Billing & Accounts")}
+                </div>
+              </div>
+            </Link>
+
+            <nav className="flex items-center gap-0.5 lg:gap-1" aria-label="Primary">
+              {filterByRole(TOP_DIRECT_LINKS).map((item) => {
+                const Icon = item.icon;
+                const active = isItemActive(item.href, pathname);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setOpenMenu(null)}
+                    className={`inline-flex items-center gap-1.5 px-2 lg:px-2.5 py-1.5 rounded-lg text-[13px] whitespace-nowrap transition-colors ${
+                      active
+                        ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold shadow-xs"
+                        : "text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground font-medium"
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+
+              {TOP_DROPDOWNS.map((group) => {
+                const visibleItems = filterByRole(group.items);
+                if (visibleItems.length === 0) return null;
+                const isOpen = openMenu === group.id;
+                const hasActive = visibleItems.some((item) => isItemActive(item.href, pathname));
+                const isTwoCol = group.columns === 2 && visibleItems.length > 4;
+
+                return (
+                  <div key={group.id} className="relative">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-haspopup="menu"
+                      onClick={() => setOpenMenu(isOpen ? null : group.id)}
+                      className={`inline-flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-lg text-[13px] whitespace-nowrap transition-colors ${
+                        hasActive
+                          ? "bg-sidebar-primary/12 text-sidebar-primary font-semibold"
+                          : isOpen
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+                          : "text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground font-medium"
+                      }`}
+                    >
+                      {group.compactLabel ? (
+                        <>
+                          <span className="lg:hidden">{group.compactLabel}</span>
+                          <span className="hidden lg:inline">{group.label}</span>
+                        </>
+                      ) : (
+                        <span>{group.label}</span>
+                      )}
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 opacity-70 transition-transform duration-150 ${
+                          isOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+
+                    {isOpen && (
+                      <div
+                        role="menu"
+                        className={`absolute left-0 top-full mt-1.5 rounded-xl bg-popover text-popover-foreground border border-border shadow-lg p-1.5 z-50 ${
+                          isTwoCol
+                            ? "w-[400px] grid grid-cols-2 gap-1"
+                            : "w-60 space-y-0.5"
+                        }`}
+                      >
+                        {visibleItems.map((item) => {
+                          const Icon = item.icon;
+                          const active = isItemActive(item.href, pathname);
+                          return (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              role="menuitem"
+                              onClick={() => setOpenMenu(null)}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors ${
+                                active
+                                  ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold"
+                                  : "text-popover-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                              }`}
+                            >
+                              <Icon className="w-4 h-4 shrink-0 opacity-85" />
+                              <span className="truncate">{item.label}</span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Link
+              href="/guide"
+              onClick={() => setOpenMenu(null)}
+              title="User Guide"
+              aria-label="User Guide"
+              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors ${
+                pathname.startsWith("/guide")
+                  ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              }`}
+            >
+              <HelpCircle className="w-4 h-4" />
+            </Link>
+
+            {user ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-expanded={openMenu === "user"}
+                  aria-haspopup="menu"
+                  onClick={() => setOpenMenu(openMenu === "user" ? null : "user")}
+                  className={`inline-flex items-center gap-1.5 pl-2 pr-2 py-1.5 rounded-lg text-[13px] border border-sidebar-border/80 transition-colors ${
+                    openMenu === "user"
+                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                      : "bg-sidebar-accent/40 hover:bg-sidebar-accent text-sidebar-foreground"
+                  }`}
+                >
+                  <User className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                  <span className="font-medium max-w-[110px] truncate">{user.name}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 opacity-70 transition-transform duration-150 ${
+                      openMenu === "user" ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {openMenu === "user" && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-1.5 w-60 rounded-xl bg-popover text-popover-foreground border border-border shadow-lg p-1.5 z-50"
+                  >
+                    <div className="px-2.5 py-2 border-b border-border/70 mb-1">
+                      <div className="text-xs font-semibold truncate">{user.name}</div>
+                      <div className="text-[11px] text-muted-foreground truncate">
+                        {user.tenantName ? `${user.tenantName} · ` : ""}
+                        {formatEnumLabel(user.role)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        void handleLogout();
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[13px] text-destructive hover:bg-destructive/10 font-medium transition-colors"
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                onClick={() => setOpenMenu(null)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium bg-sidebar-primary text-sidebar-primary-foreground hover:opacity-90 transition-opacity"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Login</span>
+              </Link>
+            )}
           </div>
         </div>
-
-        <nav className="p-3">{renderNavContent(false)}</nav>
-      </aside>
+      </header>
 
       {/* Mobile Native Slide-Up Bottom Sheet Menu */}
       {mobileOpen && (
@@ -386,7 +648,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 p-3.5 sm:p-4 md:p-7 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 max-w-6xl w-full mx-auto">
+      <main className="flex-1 p-3.5 sm:p-4 md:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 max-w-7xl w-full mx-auto">
         <PwaInstallBanner />
         {children}
       </main>

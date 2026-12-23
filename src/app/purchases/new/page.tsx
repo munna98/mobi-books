@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { VoucherNav } from "@/components/VoucherNav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -93,6 +95,7 @@ export default function NewPurchasePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [lastPostedNumber, setLastPostedNumber] = useState<string | null>(null);
   const [isGstRegistered, setIsGstRegistered] = useState(true);
 
   useEffect(() => {
@@ -213,6 +216,7 @@ export default function NewPurchasePage() {
       if (!res.ok) {
         setError(data.error || "Failed to post supplier purchase");
       } else {
+        setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Posted ${data.voucher.voucherNumber} and updated stock.`);
         setReferenceNo("");
         setLines([{ itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "", color: "" }]);
@@ -248,6 +252,7 @@ export default function NewPurchasePage() {
       if (!res.ok) {
         setError(data.error || "Failed to post used phone purchase");
       } else {
+        setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(
           `Posted ${data.voucher.voucherNumber} (${walkInPhones.length} phone${
             walkInPhones.length > 1 ? "s" : ""
@@ -270,6 +275,8 @@ export default function NewPurchasePage() {
 
   return (
     <div className="space-y-5">
+      <VoucherNav voucherType="PURCHASE" lastPostedNumber={lastPostedNumber} />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Buy Stock</h1>
@@ -295,9 +302,19 @@ export default function NewPurchasePage() {
         </div>
       )}
       {successMsg && (
-        <div className="p-3 rounded-md bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 font-medium flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          {successMsg}
+        <div className="p-3 rounded-md bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 font-medium flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            {successMsg}
+          </span>
+          {lastPostedNumber && (
+            <Link
+              href={`/vouchers/${encodeURIComponent(lastPostedNumber)}`}
+              className="underline font-mono text-emerald-900 hover:text-emerald-950"
+            >
+              View / Edit {lastPostedNumber} →
+            </Link>
+          )}
         </div>
       )}
 

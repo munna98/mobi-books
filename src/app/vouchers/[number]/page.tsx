@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { formatEnumLabel } from "@/lib/utils";
+import { VoucherNav } from "@/components/VoucherNav";
 import {
   Table,
   TableBody,
@@ -112,12 +113,27 @@ function fmt(paiseStr: string): string {
   return `₹${rupees}.${rem}`;
 }
 
+interface AdjacentVoucherRef {
+  voucherNumber: string;
+  voucherType: string;
+  voucherDate: string;
+}
+
+interface VoucherNavigation {
+  prevByType: AdjacentVoucherRef | null;
+  nextByType: AdjacentVoucherRef | null;
+  prevAll: AdjacentVoucherRef | null;
+  nextAll: AdjacentVoucherRef | null;
+}
+
 export default function VoucherDetailPage() {
   const params = useParams<{ number: string }>();
   const router = useRouter();
   const voucherKey = params?.number ?? "";
 
   const [voucher, setVoucher] = useState<VoucherDetail | null>(null);
+  const [navigation, setNavigation] = useState<VoucherNavigation | null>(null);
+  const [navScope, setNavScope] = useState<"type" | "all">("type");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -143,9 +159,12 @@ export default function VoucherDetailPage() {
         if (ignore) return;
         if (!ok) {
           setVoucher(null);
+          setNavigation(null);
           setError(data.error || "Voucher not found.");
         } else {
           setVoucher(data.voucher);
+          setNavigation(data.navigation ?? null);
+          setError(null);
         }
       })
       .finally(() => {
@@ -266,6 +285,37 @@ export default function VoucherDetailPage() {
     router.push(`/vouchers/${encodeURIComponent(target)}`);
   }
 
+  const prevTarget =
+    navScope === "type" ? navigation?.prevByType ?? null : navigation?.prevAll ?? null;
+  const nextTarget =
+    navScope === "type" ? navigation?.nextByType ?? null : navigation?.nextAll ?? null;
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (editing) return;
+      const el = e.target as HTMLElement | null;
+      if (
+        el &&
+        (el.tagName === "INPUT" ||
+          el.tagName === "TEXTAREA" ||
+          el.tagName === "SELECT" ||
+          el.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (e.key === "ArrowLeft" && prevTarget) {
+        e.preventDefault();
+        router.push(`/vouchers/${encodeURIComponent(prevTarget.voucherNumber)}`);
+      } else if (e.key === "ArrowRight" && nextTarget) {
+        e.preventDefault();
+        router.push(`/vouchers/${encodeURIComponent(nextTarget.voucherNumber)}`);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editing, prevTarget, nextTarget, router]);
+
   const isPostedForTax = Boolean(voucher?.taxPostedAt);
   const canEditSimpleAmount =
     voucher &&
@@ -276,8 +326,10 @@ export default function VoucherDetailPage() {
 
   return (
     <div className="space-y-6">
+      <VoucherNav voucherType={voucher?.voucherType} hideLatestShortcut />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Link href="/vouchers">
             <Button type="button" variant="outline" size="sm" className="gap-1">
               <ArrowLeft className="w-4 h-4" /> All Vouchers
@@ -290,17 +342,101 @@ export default function VoucherDetailPage() {
           </div>
         </div>
 
-        <form onSubmit={handleJump} className="flex items-center gap-2">
-          <Input
-            className="h-9 w-48 font-mono text-xs"
-            value={jumpNumber}
-            onChange={(e) => setJumpNumber(e.target.value)}
-            placeholder="Go to Voucher #..."
-          />
-          <Button type="submit" size="sm" variant="outline" className="h-9 gap-1">
-            Go <ArrowRight className="w-3.5 h-3.5" />
-          </Button>
-        </form>
+        <div className="flex flex-wrap items-center gap-2">
+          {voucher && (
+            <div className="flex items-center gap-1.5">
+              <div
+                className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs"
+                title="Choose whether Prev/Next steps within the same voucher type or all vouchers"
+              >
+                <button
+                  type="button"
+                  onClick={() => setNavScope("type")}
+                  className={`rounded px-2 py-1 font-medium transition-colors ${
+                    navScope === "type"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Same Type
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNavScope("all")}
+                  className={`rounded px-2 py-1 font-medium transition-colors ${
+                    navScope === "all"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  All
+                </button>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 gap-1"
+                disabled={!prevTarget}
+                title={
+                  prevTarget
+                    ? `Previous: ${prevTarget.voucherNumber} (← key)`
+                    : "No previous voucher"
+                }
+                onClick={() =>
+                  prevTarget &&
+                  router.push(`/vouchers/${encodeURIComponent(prevTarget.voucherNumber)}`)
+                }
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Prev</span>
+                {prevTarget && (
+                  <span className="hidden md:inline font-mono text-[11px] text-slate-500">
+                    ({prevTarget.voucherNumber})
+                  </span>
+                )}
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 gap-1"
+                disabled={!nextTarget}
+                title={
+                  nextTarget
+                    ? `Next: ${nextTarget.voucherNumber} (→ key)`
+                    : "No next voucher"
+                }
+                onClick={() =>
+                  nextTarget &&
+                  router.push(`/vouchers/${encodeURIComponent(nextTarget.voucherNumber)}`)
+                }
+              >
+                {nextTarget && (
+                  <span className="hidden md:inline font-mono text-[11px] text-slate-500">
+                    ({nextTarget.voucherNumber})
+                  </span>
+                )}
+                <span>Next</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          )}
+
+          <form onSubmit={handleJump} className="flex items-center gap-2">
+            <Input
+              className="h-9 w-40 sm:w-44 font-mono text-xs"
+              value={jumpNumber}
+              onChange={(e) => setJumpNumber(e.target.value)}
+              placeholder="Go to Voucher #..."
+            />
+            <Button type="submit" size="sm" variant="outline" className="h-9 gap-1">
+              Go <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
+          </form>
+        </div>
       </div>
 
       {error && (

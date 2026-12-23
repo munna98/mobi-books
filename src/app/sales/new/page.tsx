@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { VoucherNav } from "@/components/VoucherNav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -106,6 +108,7 @@ export default function NewSalePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [lastPostedNumber, setLastPostedNumber] = useState<string | null>(null);
   const [isGstRegistered, setIsGstRegistered] = useState(true);
 
   async function loadAll() {
@@ -262,6 +265,7 @@ export default function NewSalePage() {
       if (!res.ok) {
         setError(data.error || "Failed to post sale");
       } else {
+        setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Bill ${data.voucher.voucherNumber} saved!`);
         setLines([{ itemMasterId: "", imei: "", quantity: "1", unitPriceRupees: "" }]);
         setCashRupees("");
@@ -281,6 +285,8 @@ export default function NewSalePage() {
 
   return (
     <div className="space-y-5">
+      <VoucherNav voucherType="SALES" lastPostedNumber={lastPostedNumber} />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Sale</h1>
@@ -312,9 +318,19 @@ export default function NewSalePage() {
         </div>
       )}
       {successMsg && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          {successMsg}
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 font-semibold flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            {successMsg}
+          </span>
+          {lastPostedNumber && (
+            <Link
+              href={`/vouchers/${encodeURIComponent(lastPostedNumber)}`}
+              className="underline font-mono text-emerald-900 hover:text-emerald-950"
+            >
+              View / Edit {lastPostedNumber} →
+            </Link>
+          )}
         </div>
       )}
 

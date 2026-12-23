@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { VoucherNav } from "@/components/VoucherNav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -51,6 +53,7 @@ export default function JournalPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [lastPostedNumber, setLastPostedNumber] = useState<string | null>(null);
 
   useEffect(() => {
     setVoucherDate(new Date().toISOString().slice(0, 10));
@@ -110,6 +113,7 @@ export default function JournalPage() {
       if (!res.ok) {
         setError(data.error || "Failed to post journal voucher");
       } else {
+        setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Posted ${data.voucher.voucherNumber} successfully.`);
         setReferenceNo("");
         setNarration("");
@@ -125,6 +129,8 @@ export default function JournalPage() {
 
   return (
     <div className="space-y-6">
+      <VoucherNav voucherType="JOURNAL" lastPostedNumber={lastPostedNumber} />
+
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Journal Voucher (Dr / Cr)</h1>
       </div>
@@ -289,7 +295,19 @@ export default function JournalPage() {
                 {submitting ? "Posting..." : "Post Journal"}
               </Button>
               {error && <span className="text-sm text-red-600">{error}</span>}
-              {successMsg && <span className="text-sm text-emerald-700 font-medium">{successMsg}</span>}
+              {successMsg && (
+                <span className="text-sm text-emerald-700 font-medium flex items-center gap-2">
+                  <span>{successMsg}</span>
+                  {lastPostedNumber && (
+                    <Link
+                      href={`/vouchers/${encodeURIComponent(lastPostedNumber)}`}
+                      className="underline font-mono text-emerald-800 hover:text-emerald-950"
+                    >
+                      View / Edit →
+                    </Link>
+                  )}
+                </span>
+              )}
             </div>
           </form>
         </CardContent>
