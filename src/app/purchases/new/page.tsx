@@ -14,6 +14,10 @@ import { CameraImeiScanner } from "@/components/CameraImeiScanner";
 import { QuickCreatePartyModal } from "@/components/QuickCreatePartyModal";
 import { toast } from "@/components/ui/toaster";
 import {
+  QuickCreateItemModal,
+  QuickCreatedItem,
+} from "@/components/QuickCreateItemModal";
+import {
   PhoneCatalogQuickPick,
   CreatedCatalogItem,
 } from "@/components/PhoneCatalogQuickPick";
@@ -192,6 +196,60 @@ export default function NewPurchasePage() {
     });
     setBulkImeisText("");
     setShowBulkSupplier(false);
+  }
+
+  function attachSupplierItem(
+    created: CreatedCatalogItem | QuickCreatedItem,
+    wasExisting = false
+  ) {
+    if (!wasExisting) {
+      setItems((prev) => [...prev, created]);
+    }
+    setLines((prev) => {
+      const emptyIdx = prev.findIndex((l) => !l.itemMasterId);
+      if (emptyIdx !== -1) {
+        return prev.map((l, i) =>
+          i === emptyIdx ? { ...l, itemMasterId: created.id, quantity: "1" } : l
+        );
+      }
+      return [
+        ...prev,
+        {
+          itemMasterId: created.id,
+          quantity: "1",
+          unitPriceRupees: "",
+          imei: "",
+          color: "",
+        },
+      ];
+    });
+  }
+
+  function attachWalkInItem(
+    created: CreatedCatalogItem | QuickCreatedItem,
+    wasExisting = false
+  ) {
+    if (!wasExisting) {
+      setItems((prev) => [...prev, created]);
+    }
+    setWalkInPhones((prev) => {
+      const emptyIdx = prev.findIndex((w) => !w.itemMasterId);
+      if (emptyIdx !== -1) {
+        return prev.map((w, i) =>
+          i === emptyIdx ? { ...w, itemMasterId: created.id } : w
+        );
+      }
+      return [
+        ...prev,
+        {
+          itemMasterId: created.id,
+          imei: "",
+          color: "",
+          purchaseCostRupees: "",
+          conditionNotes: "",
+        },
+      ];
+    });
   }
 
   async function submitSupplierPurchase(e: React.FormEvent) {
@@ -465,31 +523,15 @@ export default function NewPurchasePage() {
                       defaultItemType="NEW_PHONE"
                       existingItems={items}
                       buttonLabel="Quick Add Model from Catalog"
-                      onItemCreated={(created: CreatedCatalogItem, wasExisting: boolean) => {
-                        if (!wasExisting) {
-                          setItems((prev) => [...prev, created]);
-                        }
-                        setLines((prev) => {
-                          const emptyIdx = prev.findIndex((l) => !l.itemMasterId);
-                          if (emptyIdx !== -1) {
-                            return prev.map((l, i) =>
-                              i === emptyIdx
-                                ? { ...l, itemMasterId: created.id, quantity: "1" }
-                                : l
-                            );
-                          }
-                          return [
-                            ...prev,
-                            {
-                              itemMasterId: created.id,
-                              quantity: "1",
-                              unitPriceRupees: "",
-                              imei: "",
-                              color: "",
-                            },
-                          ];
-                        });
-                      }}
+                      onItemCreated={(created, wasExisting) =>
+                        attachSupplierItem(created, wasExisting)
+                      }
+                    />
+                    <QuickCreateItemModal
+                      allowedTypes={["NEW_PHONE", "USED_PHONE", "ACCESSORY"]}
+                      defaultItemType="ACCESSORY"
+                      buttonLabel="New Custom Item / Accessory"
+                      onCreated={(created) => attachSupplierItem(created)}
                     />
                     <Button
                       type="button"
@@ -833,36 +875,24 @@ export default function NewPurchasePage() {
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label>Phones in This Buy</Label>
-                  <PhoneCatalogQuickPick
-                    mode="create"
-                    collapsible
-                    defaultItemType="USED_PHONE"
-                    existingItems={items}
-                    buttonLabel="Quick Add Used Model from Catalog"
-                    onItemCreated={(created: CreatedCatalogItem, wasExisting: boolean) => {
-                      if (!wasExisting) {
-                        setItems((prev) => [...prev, created]);
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PhoneCatalogQuickPick
+                      mode="create"
+                      collapsible
+                      defaultItemType="USED_PHONE"
+                      existingItems={items}
+                      buttonLabel="Quick Add Used Model from Catalog"
+                      onItemCreated={(created, wasExisting) =>
+                        attachWalkInItem(created, wasExisting)
                       }
-                      setWalkInPhones((prev) => {
-                        const emptyIdx = prev.findIndex((w) => !w.itemMasterId);
-                        if (emptyIdx !== -1) {
-                          return prev.map((w, i) =>
-                            i === emptyIdx ? { ...w, itemMasterId: created.id } : w
-                          );
-                        }
-                        return [
-                          ...prev,
-                          {
-                            itemMasterId: created.id,
-                            imei: "",
-                            color: "",
-                            purchaseCostRupees: "",
-                            conditionNotes: "",
-                          },
-                        ];
-                      });
-                    }}
-                  />
+                    />
+                    <QuickCreateItemModal
+                      allowedTypes={["USED_PHONE"]}
+                      defaultItemType="USED_PHONE"
+                      buttonLabel="New Custom Used Model"
+                      onCreated={(created) => attachWalkInItem(created)}
+                    />
+                  </div>
                 </div>
                 {walkInPhones.map((p, idx) => (
                   <div
