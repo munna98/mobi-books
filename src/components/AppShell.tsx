@@ -27,6 +27,7 @@ import {
   ArrowUpDown,
   LogIn,
   Percent,
+  HelpCircle,
 } from "lucide-react";
 
 type Role = "OWNER" | "ACCOUNTANT" | "COUNTER_STAFF";
@@ -76,6 +77,12 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { href: "/opening-balances", label: "Import Opening Balances", icon: ArrowUpDown, roles: ["OWNER", "ACCOUNTANT"] },
     ],
   },
+  {
+    label: "Help",
+    items: [
+      { href: "/guide", label: "User Guide", icon: HelpCircle },
+    ],
+  },
 ];
 
 const MOBILE_DOCK = [
@@ -109,14 +116,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </span>
           Mobi Home
         </Link>
-        <button
-          type="button"
-          onClick={() => setMobileOpen((v) => !v)}
-          className="p-2 rounded-lg bg-sidebar-accent hover:bg-sidebar-accent/80 text-sidebar-accent-foreground border border-sidebar-border"
-          aria-label="Toggle Menu"
-        >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/guide"
+            onClick={() => setMobileOpen(false)}
+            className="p-2 rounded-lg bg-sidebar-accent hover:bg-sidebar-accent/80 text-sidebar-accent-foreground border border-sidebar-border"
+            aria-label="User Guide"
+          >
+            <HelpCircle className="w-5 h-5" />
+          </Link>
+          <button
+            type="button"
+            onClick={() => setMobileOpen((v) => !v)}
+            className="p-2 rounded-lg bg-sidebar-accent hover:bg-sidebar-accent/80 text-sidebar-accent-foreground border border-sidebar-border"
+            aria-label="Toggle Menu"
+          >
+            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </header>
 
       {/* Sidebar (Desktop always visible; Mobile drawer when open) */}
