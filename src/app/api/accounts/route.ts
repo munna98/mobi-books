@@ -1,12 +1,16 @@
 import { NextRequest } from "next/server";
 import { AccountSubGroup, AccountType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function GET() {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const accounts = await prisma.ledgerAccount.findMany({
-      where: { isActive: true },
+      where: { tenantId: session.tenantId, isActive: true },
       orderBy: { code: "asc" },
     });
     return jsonOk({ accounts });
@@ -16,6 +20,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession(["OWNER", "ACCOUNTANT"]);
+  if (error) return error;
+
   try {
     const body = await req.json();
     const code = String(body.code ?? "").trim();
@@ -29,6 +36,7 @@ export async function POST(req: NextRequest) {
 
     const account = await prisma.ledgerAccount.create({
       data: {
+        tenantId: session.tenantId,
         code,
         name,
         accountType,

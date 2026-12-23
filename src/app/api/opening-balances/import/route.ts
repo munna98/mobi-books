@@ -1,8 +1,12 @@
 import { NextRequest } from "next/server";
+import { requireTenantSession } from "@/lib/auth";
 import { importOpeningMastersXml } from "@/lib/opening-import";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession(["OWNER", "ACCOUNTANT"]);
+  if (error) return error;
+
   try {
     const body = await req.json();
     const xmlContent = String(body.xmlContent ?? "");
@@ -14,7 +18,7 @@ export async function POST(req: NextRequest) {
       return jsonError("Invalid openingDate.");
     }
 
-    const result = await importOpeningMastersXml(xmlContent, openingDate);
+    const result = await importOpeningMastersXml(session.tenantId, xmlContent, openingDate);
     return jsonOk(result, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Opening balance import failed", 400);

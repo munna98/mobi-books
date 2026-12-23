@@ -85,6 +85,7 @@ enum RepairStatus {
 }
 
 enum UserRole {
+  SUPER_ADMIN
   OWNER
   ACCOUNTANT
   COUNTER_STAFF
@@ -96,10 +97,47 @@ enum TaxScheme {
   EXEMPT
 }
 
+model Tenant {
+  id               String   @id @default(cuid())
+  name             String
+  slug             String   @unique
+  stateCode        String   @default("32")
+  gstin            String?
+  phone            String?
+  address          String?
+  marginGstRateBps Int      @default(1800)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  users            User[]
+  ledgerAccounts   LedgerAccount[]
+  parties          Party[]
+  voucherSequences VoucherSequence[]
+  vouchers         Voucher[]
+  ledgerEntries    LedgerEntry[]
+  billAllocations  BillAllocation[]
+  taxSlabs         TaxSlab[]
+  itemMasters      ItemMaster[]
+  phoneUnits       PhoneUnit[]
+  purchaseLines    PurchaseLine[]
+  walkInSellers    WalkInSellerDetail[]
+  stockMovements   StockMovement[]
+  saleLines        SaleLine[]
+  exchangeTradeIns ExchangeTradeIn[]
+  emiRecords       EmiRecord[]
+  repairJobCards   RepairJobCard[]
+  repairPartUsages RepairPartUsage[]
+  refurbEntries    RefurbEntry[]
+
+  @@map("tenants")
+}
+
 model LedgerAccount {
   id             String          @id @default(cuid())
-  code           String          @unique
-  name           String          @unique
+  tenantId       String
+  code           String
+  name           String
   accountType    AccountType
   subGroup       AccountSubGroup
   isSystem       Boolean         @default(false)
@@ -107,16 +145,21 @@ model LedgerAccount {
   isActive       Boolean         @default(true)
   createdAt      DateTime        @default(now())
 
+  tenant        Tenant        @relation(fields: [tenantId], references: [id])
   ledgerEntries LedgerEntry[]
   parties       Party[]
 
-  @@index([accountType])
-  @@index([subGroup])
+  @@unique([tenantId, code])
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([tenantId, accountType])
+  @@index([tenantId, subGroup])
   @@map("ledger_accounts")
 }
 
 model Party {
   id            String    @id @default(cuid())
+  tenantId      String
   name          String
   partyType     PartyType
   phone         String?
@@ -129,6 +172,7 @@ model Party {
   isActive      Boolean   @default(true)
   createdAt     DateTime  @default(now())
 
+  tenant        Tenant           @relation(fields: [tenantId], references: [id])
   account       LedgerAccount    @relation(fields: [accountId], references: [id])
   ledgerEntries LedgerEntry[]
   vouchers      Voucher[]
@@ -136,24 +180,29 @@ model Party {
   emiFinanced   EmiRecord[]      @relation("EmiFinanceCompany")
   repairJobs    RepairJobCard[]
 
-  @@index([partyType])
-  @@index([phone])
+  @@index([tenantId])
+  @@index([tenantId, partyType])
+  @@index([tenantId, phone])
   @@map("parties")
 }
 
 model VoucherSequence {
   id            String      @id @default(cuid())
+  tenantId      String
   voucherType   VoucherType
   financialYear String
   lastNumber    Int         @default(0)
 
-  @@unique([voucherType, financialYear])
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, voucherType, financialYear])
   @@map("voucher_sequences")
 }
 
 model Voucher {
   id            String      @id @default(cuid())
-  voucherNumber String      @unique
+  tenantId      String
+  voucherNumber String
   voucherType   VoucherType
   voucherDate   DateTime    @db.Date
   financialYear String
@@ -164,6 +213,7 @@ model Voucher {
   taxPostedAt   DateTime?
   createdAt     DateTime    @default(now())
 
+  tenant              Tenant               @relation(fields: [tenantId], references: [id])
   party               Party?               @relation(fields: [partyId], references: [id])
   ledgerEntries       LedgerEntry[]
   allocationsMade     BillAllocation[]     @relation("SourceVoucher")
@@ -181,14 +231,16 @@ model Voucher {
   repairPartUsages    RepairPartUsage[]
   refurbEntries       RefurbEntry[]
 
-  @@index([voucherDate])
-  @@index([voucherType, voucherDate])
-  @@index([partyId])
+  @@unique([tenantId, voucherNumber])
+  @@index([tenantId, voucherDate])
+  @@index([tenantId, voucherType, voucherDate])
+  @@index([tenantId, partyId])
   @@map("vouchers")
 }
 
 model LedgerEntry {
   id          String   @id @default(cuid())
+  tenantId    String
   voucherId   String
   accountId   String
   partyId     String?
@@ -197,18 +249,21 @@ model LedgerEntry {
   narration   String?
   createdAt   DateTime @default(now())
 
+  tenant  Tenant        @relation(fields: [tenantId], references: [id])
   voucher Voucher       @relation(fields: [voucherId], references: [id])
   account LedgerAccount @relation(fields: [accountId], references: [id])
   party   Party?        @relation(fields: [partyId], references: [id])
 
+  @@index([tenantId])
   @@index([voucherId])
-  @@index([accountId])
-  @@index([partyId])
+  @@index([tenantId, accountId])
+  @@index([tenantId, partyId])
   @@map("ledger_entries")
 }
 
 model BillAllocation {
   id              String         @id @default(cuid())
+  tenantId        String
   sourceVoucherId String
   targetVoucherId String?
   partyId         String
@@ -216,19 +271,22 @@ model BillAllocation {
   amountPaise     BigInt
   createdAt       DateTime       @default(now())
 
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
   sourceVoucher Voucher  @relation("SourceVoucher", fields: [sourceVoucherId], references: [id])
   targetVoucher Voucher? @relation("TargetBill", fields: [targetVoucherId], references: [id])
   party         Party    @relation(fields: [partyId], references: [id])
 
+  @@index([tenantId])
   @@index([sourceVoucherId])
   @@index([targetVoucherId])
-  @@index([partyId])
+  @@index([tenantId, partyId])
   @@map("bill_allocations")
 }
 
 model TaxSlab {
   id          String    @id @default(cuid())
-  code        String    @unique
+  tenantId    String
+  code        String
   name        String
   scheme      TaxScheme @default(NORMAL)
   rateBps     Int
@@ -238,22 +296,25 @@ model TaxSlab {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
   items         ItemMaster[]
   purchaseLines PurchaseLine[]
   saleLines     SaleLine[]
 
-  @@index([scheme, isActive])
+  @@unique([tenantId, code])
+  @@index([tenantId, scheme, isActive])
   @@map("tax_slabs")
 }
 
 model ItemMaster {
   id               String   @id @default(cuid())
+  tenantId         String
   name             String
   itemType         ItemType
   brand            String?
   model            String?
-  sku              String?  @unique
-  barcode          String?  @unique
+  sku              String?
+  barcode          String?
   hsnSacCode       String?
   taxSlabId        String?
   gstRateBps       Int      @default(1800) // Cached/fallback rate in basis points (1800 = 18.00%)
@@ -263,6 +324,7 @@ model ItemMaster {
   isActive         Boolean  @default(true)
   createdAt        DateTime @default(now())
 
+  tenant         Tenant            @relation(fields: [tenantId], references: [id])
   taxSlab        TaxSlab?          @relation(fields: [taxSlabId], references: [id])
   phoneUnits     PhoneUnit[]
   purchaseLines  PurchaseLine[]
@@ -271,15 +333,18 @@ model ItemMaster {
   repairParts    RepairPartUsage[]
   refurbParts    RefurbEntry[]
 
-  @@index([itemType])
-  @@index([name])
+  @@unique([tenantId, sku])
+  @@unique([tenantId, barcode])
+  @@index([tenantId, itemType])
+  @@index([tenantId, name])
   @@index([taxSlabId])
   @@map("item_masters")
 }
 
 model PhoneUnit {
   id                String     @id @default(cuid())
-  imei              String     @unique
+  tenantId          String
+  imei              String
   imei2             String?
   color             String?
   itemMasterId      String
@@ -293,20 +358,23 @@ model PhoneUnit {
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 
+  tenant          Tenant          @relation(fields: [tenantId], references: [id])
   itemMaster      ItemMaster      @relation(fields: [itemMasterId], references: [id])
   purchaseVoucher Voucher         @relation("PhonePurchaseVoucher", fields: [purchaseVoucherId], references: [id])
   saleVoucher     Voucher?        @relation("PhoneSaleVoucher", fields: [saleVoucherId], references: [id])
   stockMovements  StockMovement[]
   refurbEntries   RefurbEntry[]
 
-  @@index([status])
-  @@index([itemType, status])
+  @@unique([tenantId, imei])
+  @@index([tenantId, status])
+  @@index([tenantId, itemType, status])
   @@index([itemMasterId])
   @@map("phone_units")
 }
 
 model PurchaseLine {
   id             String   @id @default(cuid())
+  tenantId       String
   voucherId      String
   itemMasterId   String
   itemType       ItemType
@@ -323,10 +391,12 @@ model PurchaseLine {
   imei           String?
   createdAt      DateTime @default(now())
 
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
   voucher    Voucher    @relation(fields: [voucherId], references: [id])
   itemMaster ItemMaster @relation(fields: [itemMasterId], references: [id])
   taxSlab    TaxSlab?   @relation(fields: [taxSlabId], references: [id])
 
+  @@index([tenantId])
   @@index([voucherId])
   @@index([itemMasterId])
   @@map("purchase_lines")
@@ -334,6 +404,7 @@ model PurchaseLine {
 
 model WalkInSellerDetail {
   id                String   @id @default(cuid())
+  tenantId          String
   voucherId         String   @unique
   sellerName        String
   sellerPhone       String
@@ -343,13 +414,16 @@ model WalkInSellerDetail {
   declarationSigned Boolean  @default(false)
   createdAt         DateTime @default(now())
 
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
   voucher Voucher @relation(fields: [voucherId], references: [id])
 
+  @@index([tenantId])
   @@map("walk_in_seller_details")
 }
 
 model StockMovement {
   id             String   @id @default(cuid())
+  tenantId       String
   voucherId      String
   itemMasterId   String
   phoneUnitId    String?
@@ -359,10 +433,12 @@ model StockMovement {
   totalCostPaise BigInt
   createdAt      DateTime @default(now())
 
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
   voucher    Voucher    @relation(fields: [voucherId], references: [id])
   itemMaster ItemMaster @relation(fields: [itemMasterId], references: [id])
   phoneUnit  PhoneUnit? @relation(fields: [phoneUnitId], references: [id])
 
+  @@index([tenantId])
   @@index([voucherId])
   @@index([itemMasterId])
   @@index([phoneUnitId])
@@ -371,6 +447,7 @@ model StockMovement {
 
 model SaleLine {
   id             String      @id @default(cuid())
+  tenantId       String
   voucherId      String
   itemMasterId   String
   itemType       ItemType
@@ -390,18 +467,21 @@ model SaleLine {
   imei           String?
   createdAt      DateTime    @default(now())
 
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
   voucher    Voucher    @relation(fields: [voucherId], references: [id])
   itemMaster ItemMaster @relation(fields: [itemMasterId], references: [id])
   taxSlab    TaxSlab?   @relation(fields: [taxSlabId], references: [id])
 
+  @@index([tenantId])
   @@index([voucherId])
   @@index([itemMasterId])
-  @@index([itemType])
+  @@index([tenantId, itemType])
   @@map("sale_lines")
 }
 
 model ExchangeTradeIn {
   id             String   @id @default(cuid())
+  tenantId       String
   voucherId      String
   phoneUnitId    String   @unique
   imei           String
@@ -409,14 +489,17 @@ model ExchangeTradeIn {
   valuationPaise BigInt
   createdAt      DateTime @default(now())
 
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
   voucher Voucher @relation(fields: [voucherId], references: [id])
 
+  @@index([tenantId])
   @@index([voucherId])
   @@map("exchange_trade_ins")
 }
 
 model EmiRecord {
   id                  String    @id @default(cuid())
+  tenantId            String
   saleVoucherId       String    @unique
   financeCompanyId    String
   principalPaise      BigInt
@@ -427,17 +510,19 @@ model EmiRecord {
   settledAt           DateTime?
   createdAt           DateTime  @default(now())
 
+  tenant            Tenant   @relation(fields: [tenantId], references: [id])
   saleVoucher       Voucher  @relation("EmiSaleVoucher", fields: [saleVoucherId], references: [id])
   financeCompany    Party    @relation("EmiFinanceCompany", fields: [financeCompanyId], references: [id])
   settlementVoucher Voucher? @relation("EmiSettlementVoucher", fields: [settlementVoucherId], references: [id])
 
-  @@index([financeCompanyId, isSettled])
+  @@index([tenantId, financeCompanyId, isSettled])
   @@map("emi_records")
 }
 
 model RepairJobCard {
   id                  String       @id @default(cuid())
-  jobNumber           String       @unique
+  tenantId            String
+  jobNumber           String
   customerId          String?
   customerName        String
   customerPhone       String
@@ -453,59 +538,71 @@ model RepairJobCard {
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
 
+  tenant          Tenant            @relation(fields: [tenantId], references: [id])
   customer        Party?            @relation(fields: [customerId], references: [id])
   deliveryVoucher Voucher?          @relation("RepairDeliveryVoucher", fields: [deliveryVoucherId], references: [id])
   partsUsed       RepairPartUsage[]
 
-  @@index([status])
-  @@index([customerPhone])
+  @@unique([tenantId, jobNumber])
+  @@index([tenantId, status])
+  @@index([tenantId, customerPhone])
   @@map("repair_job_cards")
 }
 
 model RepairPartUsage {
-  id            String   @id @default(cuid())
-  jobCardId     String
-  itemMasterId  String
-  voucherId     String
-  quantity      Int
-  unitCostPaise BigInt
+  id             String   @id @default(cuid())
+  tenantId       String
+  jobCardId      String
+  itemMasterId   String
+  voucherId      String
+  quantity       Int
+  unitCostPaise  BigInt
   totalCostPaise BigInt
-  createdAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
 
+  tenant     Tenant        @relation(fields: [tenantId], references: [id])
   jobCard    RepairJobCard @relation(fields: [jobCardId], references: [id])
   itemMaster ItemMaster    @relation(fields: [itemMasterId], references: [id])
   voucher    Voucher       @relation(fields: [voucherId], references: [id])
 
+  @@index([tenantId])
   @@index([jobCardId])
   @@map("repair_part_usages")
 }
 
 model RefurbEntry {
-  id             String   @id @default(cuid())
-  phoneUnitId    String
-  voucherId      String
-  partItemId     String?
-  partQuantity   Int      @default(0)
-  costPaise      BigInt
-  description    String
-  createdAt      DateTime @default(now())
+  id           String   @id @default(cuid())
+  tenantId     String
+  phoneUnitId  String
+  voucherId    String
+  partItemId   String?
+  partQuantity Int      @default(0)
+  costPaise    BigInt
+  description  String
+  createdAt    DateTime @default(now())
 
+  tenant    Tenant      @relation(fields: [tenantId], references: [id])
   phoneUnit PhoneUnit   @relation(fields: [phoneUnitId], references: [id])
   voucher   Voucher     @relation(fields: [voucherId], references: [id])
   partItem  ItemMaster? @relation(fields: [partItemId], references: [id])
 
+  @@index([tenantId])
   @@index([phoneUnitId])
   @@map("refurb_entries")
 }
 
 model User {
-  id        String   @id @default(cuid())
-  username  String   @unique
-  name      String
-  role      UserRole
-  pinHash   String
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  tenantId     String?
+  username     String   @unique
+  name         String
+  role         UserRole
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
 
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
   @@map("users")
 }

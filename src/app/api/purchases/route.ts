@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { requireTenantSession } from "@/lib/auth";
 import { rupeesToPaise } from "@/lib/money";
 import {
   postSupplierPurchase,
@@ -13,6 +14,9 @@ function parseDate(dateStr: string): Date {
 }
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const body = await req.json();
     const mode = String(body.mode ?? "SUPPLIER");
@@ -32,6 +36,7 @@ export async function POST(req: NextRequest) {
         : undefined;
 
       const voucher = await postWalkInUsedPhonePurchase({
+        tenantId: session.tenantId,
         voucherDate,
         phones,
         itemMasterId: body.itemMasterId ? String(body.itemMasterId) : undefined,
@@ -65,6 +70,7 @@ export async function POST(req: NextRequest) {
     }));
 
     const voucher = await postSupplierPurchase({
+      tenantId: session.tenantId,
       voucherDate,
       supplierId: String(body.supplierId ?? ""),
       paymentMode: body.paymentMode === "CASH_BANK" ? "CASH_BANK" : "CREDIT",

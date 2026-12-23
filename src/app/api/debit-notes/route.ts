@@ -1,9 +1,13 @@
 import { NextRequest } from "next/server";
+import { requireTenantSession } from "@/lib/auth";
 import { rupeesToPaise } from "@/lib/money";
 import { postDebitNote } from "@/lib/purchase-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession(["OWNER", "ACCOUNTANT"]);
+  if (error) return error;
+
   try {
     const body = await req.json();
     const voucherDate = new Date(`${String(body.voucherDate ?? "")}T00:00:00.000Z`);
@@ -21,6 +25,7 @@ export async function POST(req: NextRequest) {
     }));
 
     const voucher = await postDebitNote({
+      tenantId: session.tenantId,
       voucherDate,
       supplierId: String(body.supplierId ?? ""),
       settlementMode: body.settlementMode === "CASH_BANK" ? "CASH_BANK" : "PARTY",

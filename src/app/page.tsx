@@ -55,7 +55,7 @@ function serializeSalesRows(
 
 async function OwnerHeaderActions() {
   const session = await getSessionUser();
-  const isOwner = !session || session.role === "OWNER";
+  const isOwner = session?.role === "OWNER";
   if (!isOwner) return null;
 
   return (
@@ -70,9 +70,45 @@ async function OwnerHeaderActions() {
 async function ShopSnapshot() {
   await connection();
   const session = await getSessionUser();
-  const showOwnerSections = !session || session.role === "OWNER";
+  if (!session) {
+    return (
+      <Card>
+        <CardContent className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <div className="font-semibold text-base">Welcome to MobiBooks</div>
+            <p className="text-sm text-muted-foreground">
+              Sign in with your shop username and password to view your dashboard, stock, and accounts.
+            </p>
+          </div>
+          <Link href="/login">
+            <Button>Sign In</Button>
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+  if (!session.tenantId) {
+    return (
+      <Card>
+        <CardContent className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <div className="font-semibold text-base">Platform Super Admin</div>
+            <p className="text-sm text-muted-foreground">
+              Create and manage mobile shop clients (like Mobi Home) from the Client Management portal.
+            </p>
+          </div>
+          <Link href="/admin">
+            <Button>Open Manage Clients</Button>
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const tid = session.tenantId;
+  const showOwnerSections = session.role === "OWNER";
   const showBooksAndCash =
-    !session || session.role === "OWNER" || session.role === "ACCOUNTANT";
+    session.role === "OWNER" || session.role === "ACCOUNTANT";
 
   let newPhonesInStock = 0;
   let usedPhonesInStock = 0;
@@ -122,34 +158,34 @@ async function ShopSnapshot() {
       recent,
       outstanding,
     ] = await Promise.all([
-      prisma.phoneUnit.count({ where: { status: "IN_STOCK", itemType: "NEW_PHONE" } }),
-      prisma.phoneUnit.count({ where: { status: "IN_STOCK", itemType: "USED_PHONE" } }),
+      prisma.phoneUnit.count({ where: { tenantId: tid, status: "IN_STOCK", itemType: "NEW_PHONE" } }),
+      prisma.phoneUnit.count({ where: { tenantId: tid, status: "IN_STOCK", itemType: "USED_PHONE" } }),
       prisma.itemMaster.aggregate({
-        where: { itemType: "ACCESSORY", isActive: true },
+        where: { tenantId: tid, itemType: "ACCESSORY", isActive: true },
         _sum: { stockQty: true },
       }),
       prisma.emiRecord.aggregate({
-        where: { isSettled: false },
+        where: { tenantId: tid, isSettled: false },
         _count: { id: true },
         _sum: { principalPaise: true },
       }),
-      prisma.party.count({ where: { isActive: true } }),
+      prisma.party.count({ where: { tenantId: tid, isActive: true } }),
       prisma.repairJobCard.count({
-        where: { status: { in: ["RECEIVED", "IN_REPAIR", "READY"] } },
+        where: { tenantId: tid, status: { in: ["RECEIVED", "IN_REPAIR", "READY"] } },
       }),
-      prisma.repairJobCard.count({ where: { status: "READY" } }),
-      showBooksAndCash ? getTrialBalance() : Promise.resolve({ netDifferencePaise: 0n }),
-      getSalesByItemType(today, today),
-      getSalesByItemType(monthStart, today),
-      getSalesByItemType(),
+      prisma.repairJobCard.count({ where: { tenantId: tid, status: "READY" } }),
+      showBooksAndCash ? getTrialBalance(tid) : Promise.resolve({ netDifferencePaise: 0n }),
+      getSalesByItemType(tid, today, today),
+      getSalesByItemType(tid, monthStart, today),
+      getSalesByItemType(tid),
       showBooksAndCash
         ? prisma.ledgerAccount.findMany({
-            where: { subGroup: { in: ["CASH", "BANK"] }, isActive: true },
+            where: { tenantId: tid, subGroup: { in: ["CASH", "BANK"] }, isActive: true },
             orderBy: { code: "asc" },
           })
         : Promise.resolve([]),
       prisma.voucher.findMany({
-        where: { voucherType: "SALES" },
+        where: { tenantId: tid, voucherType: "SALES" },
         orderBy: [{ voucherDate: "desc" }, { createdAt: "desc" }],
         take: 5,
         select: {
@@ -161,7 +197,7 @@ async function ShopSnapshot() {
         },
       }),
       showOwnerSections
-        ? getOutstandingReport(today)
+        ? getOutstandingReport(tid, today)
         : Promise.resolve({ receivables: [], payables: [] }),
     ]);
 
@@ -169,7 +205,7 @@ async function ShopSnapshot() {
       cashBankList = await Promise.all(
         cashBankAccounts.map(async (acc) => {
           const agg = await prisma.ledgerEntry.aggregate({
-            where: { accountId: acc.id },
+            where: { tenantId: tid, accountId: acc.id },
             _sum: { debitPaise: true, creditPaise: true },
           });
           return {

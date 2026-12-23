@@ -2,40 +2,53 @@ import "dotenv/config";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
-import { seedChartOfAccounts, seedDefaultUsers } from "../prisma/seed";
-import { verifyPin, signSession, verifySession } from "../src/lib/auth";
+import { seedTenantDefaults } from "../src/lib/tenant";
+import { hashPassword, verifyPassword, signSession, verifySession } from "../src/lib/auth";
 import { importOpeningMastersXml } from "../src/lib/opening-import";
 import { createDatabaseSnapshot } from "../src/lib/backup";
 import { getTrialBalance } from "../src/lib/accounting-reports";
 
 const prisma = new PrismaClient();
+let tenantId = "";
 
 test.before(async () => {
   await prisma.$executeRawUnsafe(
-    `TRUNCATE TABLE users, refurb_entries, repair_part_usages, repair_job_cards, emi_records, exchange_trade_ins, sale_lines, stock_movements, walk_in_seller_details, purchase_lines, phone_units, item_masters, bill_allocations, ledger_entries, vouchers, voucher_sequences, parties RESTART IDENTITY CASCADE`
+    `TRUNCATE TABLE users, refurb_entries, repair_part_usages, repair_job_cards, emi_records, exchange_trade_ins, sale_lines, stock_movements, walk_in_seller_details, purchase_lines, phone_units, item_masters, bill_allocations, ledger_entries, vouchers, voucher_sequences, parties, ledger_accounts, tenants RESTART IDENTITY CASCADE`
   );
-  await seedChartOfAccounts(prisma);
-  await seedDefaultUsers(prisma);
+  const tenant = await prisma.tenant.create({
+    data: { name: "Mobi Home", slug: "mobi-home", stateCode: "32" },
+  });
+  tenantId = tenant.id;
+  await seedTenantDefaults(prisma, tenantId);
+  await prisma.user.createMany({
+    data: [
+      { tenantId, username: "owner", name: "Owner", role: "OWNER", passwordHash: hashPassword("1111") },
+      { tenantId, username: "counter", name: "Counter", role: "COUNTER_STAFF", passwordHash: hashPassword("3333") },
+    ],
+  });
 });
 
 test.after(async () => {
   await prisma.$disconnect();
 });
 
-test("1. Role-based PIN auth and signed session tokens", async () => {
+test("1. Role-based password auth and signed session tokens", async () => {
   const owner = await prisma.user.findUniqueOrThrow({ where: { username: "owner" } });
   const counter = await prisma.user.findUniqueOrThrow({ where: { username: "counter" } });
 
   assert.equal(owner.role, "OWNER");
   assert.equal(counter.role, "COUNTER_STAFF");
-  assert.equal(verifyPin("1111", owner.pinHash), true);
-  assert.equal(verifyPin("9999", owner.pinHash), false);
+  assert.equal(verifyPassword("1111", owner.passwordHash), true);
+  assert.equal(verifyPassword("9999", owner.passwordHash), false);
 
   const token = signSession({
     userId: owner.id,
     username: owner.username,
     name: owner.name,
     role: owner.role,
+    tenantId: owner.tenantId,
+    tenantName: "Mobi Home",
+    tenantSlug: "mobi-home",
   });
   const decoded = verifySession(token);
   assert.equal(decoded?.role, "OWNER");
@@ -75,6 +88,7 @@ test("2. Opening Balances XML Import (parties + ledgers + balanced opening vouch
   `;
 
   const res = await importOpeningMastersXml(
+    tenantId,
     sampleXml,
     new Date("2026-04-01T00:00:00.000Z"),
     prisma
@@ -82,13 +96,13 @@ test("2. Opening Balances XML Import (parties + ledgers + balanced opening vouch
   assert.equal(res.partiesCreated, 2);
   assert.ok(res.openingVoucherNumber);
 
-  const tb = await getTrialBalance(undefined, prisma);
+  const tb = await getTrialBalance(tenantId, undefined, prisma);
   assert.equal(tb.netDifferencePaise, 0n);
 });
 
 test("3. Daily backup snapshot exports JSON without BigInt errors", async () => {
-  const snapshot = await createDatabaseSnapshot(prisma);
-  assert.ok(snapshot.counts.ledgerAccounts >= 41);
+  const snapshot = await createDatabaseSnapshot(tenantId, prisma);
+  assert.ok(snapshot.counts.ledgerAccounts >= 40);
   assert.ok(snapshot.counts.vouchers >= 1);
   const serialized = JSON.stringify(snapshot);
   assert.ok(serialized.length > 500);

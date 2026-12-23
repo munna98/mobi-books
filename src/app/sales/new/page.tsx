@@ -113,14 +113,17 @@ export default function NewSalePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [isGstRegistered, setIsGstRegistered] = useState(true);
 
   async function loadAll() {
-    const [iData, uData, pData, aData] = await Promise.all([
+    const [iData, uData, pData, aData, tData] = await Promise.all([
       fetch("/api/items").then((r) => r.json()),
       fetch("/api/stock/imeis?status=IN_STOCK").then((r) => r.json()),
       fetch("/api/parties").then((r) => r.json()),
       fetch("/api/accounts").then((r) => r.json()),
+      fetch("/api/tenant/settings").then((r) => r.json()),
     ]);
+    setIsGstRegistered(Boolean(tData.tenant?.isGstRegistered ?? tData.tenant?.gstin));
     const allItems: Item[] = iData.items ?? [];
     setItems(allItems);
     const firstUsed = allItems.find((i) => i.itemType === "USED_PHONE");
@@ -299,15 +302,15 @@ export default function NewSalePage() {
             </Badge>
           ) : invoiceType === "MARGIN_SCHEME" ? (
             <Badge variant="warning" className="px-3 py-1">
-              Margin Scheme · Used Phone
+              {isGstRegistered ? "Margin Scheme · Used Phone" : "Used Phone · Non-GST"}
             </Badge>
           ) : invoiceType === "SERVICE" ? (
             <Badge variant="secondary" className="px-3 py-1">
-              Service / Repair Bill
+              {isGstRegistered ? "Service / Repair Bill" : "Service / Repair · Non-GST"}
             </Badge>
           ) : (
             <Badge variant="info" className="px-3 py-1">
-              Standard GST Bill
+              {isGstRegistered ? "Standard GST Bill" : "Bill of Supply (Non-GST)"}
             </Badge>
           )}
         </div>
@@ -415,7 +418,7 @@ export default function NewSalePage() {
                 />
               </div>
             </div>
-            {invoiceType === "MARGIN_SCHEME" && (
+            {isGstRegistered && invoiceType === "MARGIN_SCHEME" && (
               <div className="md:col-span-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
                 Used Phone Margin Scheme: GST is computed internally on profit margin only. No
                 separate tax line prints on the customer bill. (Wording to be confirmed by CA.)

@@ -16,13 +16,18 @@ import { getTrialBalance } from "../src/lib/accounting-reports";
 
 const prisma = new PrismaClient();
 
+let tenantId = "";
 let saleTestAId = "";
 
 test.before(async () => {
   await prisma.$executeRawUnsafe(
-    `TRUNCATE TABLE emi_records, exchange_trade_ins, sale_lines, stock_movements, walk_in_seller_details, purchase_lines, phone_units, item_masters, bill_allocations, ledger_entries, vouchers, voucher_sequences, parties RESTART IDENTITY CASCADE`
+    `TRUNCATE TABLE emi_records, exchange_trade_ins, sale_lines, stock_movements, walk_in_seller_details, purchase_lines, phone_units, item_masters, bill_allocations, ledger_entries, vouchers, voucher_sequences, parties, ledger_accounts, users, tenants RESTART IDENTITY CASCADE`
   );
-  await seedChartOfAccounts(prisma);
+  const tenant = await prisma.tenant.create({
+    data: { name: "Mobi Home", slug: "mobi-home", stateCode: "32", gstin: "32AABCM1234A1Z5" },
+  });
+  tenantId = tenant.id;
+  await seedChartOfAccounts(prisma, tenantId);
 });
 
 test.after(async () => {
@@ -30,19 +35,20 @@ test.after(async () => {
 });
 
 test("GOLDEN TEST A: New phone sale Rs 29,500 incl 18% GST with Rs 8,000 exchange, Rs 3,000 cash, Rs 18,500 EMI", async () => {
-  const creditors = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "2001" } });
-  const financeAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1102" } });
-  const cashAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1001" } });
-  const usedStockAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1202" } });
-  const salesNewAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "4001" } });
-  const outCgstAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "2101" } });
-  const outSgstAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "2102" } });
+  const creditors = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "2001" } } });
+  const financeAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1102" } } });
+  const cashAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1001" } } });
+  const usedStockAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1202" } } });
+  const salesNewAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "4001" } } });
+  const outCgstAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "2101" } } });
+  const outSgstAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "2102" } } });
 
   const supplier = await prisma.party.create({
-    data: { name: "Samsung Dist", partyType: "SUPPLIER", stateCode: "27", accountId: creditors.id },
+    data: { tenantId, name: "Samsung Dist", partyType: "SUPPLIER", stateCode: "27", accountId: creditors.id },
   });
   const bajaj = await prisma.party.create({
     data: {
+      tenantId,
       name: "Bajaj Finserv",
       partyType: "FINANCE_COMPANY",
       stateCode: "27",
@@ -51,15 +57,16 @@ test("GOLDEN TEST A: New phone sale Rs 29,500 incl 18% GST with Rs 8,000 exchang
   });
 
   const newPhoneItem = await prisma.itemMaster.create({
-    data: { name: "Samsung Galaxy A55", itemType: "NEW_PHONE", gstRateBps: 1800 },
+    data: { tenantId, name: "Samsung Galaxy A55", itemType: "NEW_PHONE", gstRateBps: 1800 },
   });
   const usedPhoneItem = await prisma.itemMaster.create({
-    data: { name: "Old Exchange Phone", itemType: "USED_PHONE", gstRateBps: 0 },
+    data: { tenantId, name: "Old Exchange Phone", itemType: "USED_PHONE", gstRateBps: 0 },
   });
 
   // Purchase new phone into stock
   await postSupplierPurchase(
     {
+      tenantId,
       voucherDate: new Date("2026-04-10T00:00:00.000Z"),
       supplierId: supplier.id,
       paymentMode: "CREDIT",
@@ -77,6 +84,7 @@ test("GOLDEN TEST A: New phone sale Rs 29,500 incl 18% GST with Rs 8,000 exchang
 
   const saleVoucher = await postSalesInvoice(
     {
+      tenantId,
       invoiceType: "NORMAL_GST",
       voucherDate: new Date("2026-04-11T00:00:00.000Z"),
       lines: [
@@ -121,26 +129,27 @@ test("GOLDEN TEST A: New phone sale Rs 29,500 incl 18% GST with Rs 8,000 exchang
   assert.equal(getCr(outSgstAcc.id), 225000n); // Cr Output SGST 2,250
 
   // Verify sold phone is SOLD and exchange phone is IN_STOCK
-  const soldUnit = await prisma.phoneUnit.findUniqueOrThrow({ where: { imei: "359000000000001" } });
+  const soldUnit = await prisma.phoneUnit.findUniqueOrThrow({ where: { tenantId_imei: { tenantId, imei: "359000000000001" } } });
   assert.equal(soldUnit.status, "SOLD");
 
-  const exUnit = await prisma.phoneUnit.findUniqueOrThrow({ where: { imei: "359000000000002" } });
+  const exUnit = await prisma.phoneUnit.findUniqueOrThrow({ where: { tenantId_imei: { tenantId, imei: "359000000000002" } } });
   assert.equal(exUnit.status, "IN_STOCK");
   assert.equal(exUnit.itemType, "USED_PHONE");
   assert.equal(exUnit.purchaseCostPaise, 800000n);
 });
 
 test("GOLDEN TEST B: Used phone bought at 8,000, sold at 10,000 gives GST 305.08; sold at loss gives GST 0", async () => {
-  const cashAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1001" } });
-  const outCgstAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "2101" } });
-  const outSgstAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "2102" } });
-  const outIgstAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "2103" } });
-  const usedItem = await prisma.itemMaster.findFirstOrThrow({ where: { itemType: "USED_PHONE" } });
+  const cashAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1001" } } });
+  const outCgstAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "2101" } } });
+  const outSgstAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "2102" } } });
+  const outIgstAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "2103" } } });
+  const usedItem = await prisma.itemMaster.findFirstOrThrow({ where: { tenantId, itemType: "USED_PHONE" } });
 
   // Buy 2 used phones at Rs 8,000 each
   for (const imei of ["359000000000010", "359000000000011"]) {
     await postWalkInUsedPhonePurchase(
       {
+        tenantId,
         voucherDate: new Date("2026-04-12T00:00:00.000Z"),
         itemMasterId: usedItem.id,
         imei,
@@ -159,6 +168,7 @@ test("GOLDEN TEST B: Used phone bought at 8,000, sold at 10,000 gives GST 305.08
   // Sell 1st at Rs 10,000 -> Margin 2,000 -> GST = 305.08 (30508 paise)
   const profitSale = await postSalesInvoice(
     {
+      tenantId,
       invoiceType: "MARGIN_SCHEME",
       voucherDate: new Date("2026-04-13T00:00:00.000Z"),
       lines: [
@@ -185,6 +195,7 @@ test("GOLDEN TEST B: Used phone bought at 8,000, sold at 10,000 gives GST 305.08
   // Sell 2nd at a loss (Rs 7,500) -> GST = 0
   const lossSale = await postSalesInvoice(
     {
+      tenantId,
       invoiceType: "MARGIN_SCHEME",
       voucherDate: new Date("2026-04-13T00:00:00.000Z"),
       lines: [
@@ -212,6 +223,7 @@ test("GOLDEN TEST B: Used phone bought at 8,000, sold at 10,000 gives GST 305.08
 test("GOLDEN TEST C: Returning phone from Test A reverses sale, restores IMEI status, and Trial Balance nets to zero", async () => {
   await postSalesCreditNote(
     {
+      tenantId,
       voucherDate: new Date("2026-04-14T00:00:00.000Z"),
       originalSaleVoucherId: saleTestAId,
       refundMode: "REVERSAL_SPLIT",
@@ -221,23 +233,24 @@ test("GOLDEN TEST C: Returning phone from Test A reverses sale, restores IMEI st
   );
 
   const unit = await prisma.phoneUnit.findUniqueOrThrow({
-    where: { imei: "359000000000001" },
+    where: { tenantId_imei: { tenantId, imei: "359000000000001" } },
   });
   assert.equal(unit.status, "RETURNED_BY_CUSTOMER");
 
-  const tb = await getTrialBalance(undefined, prisma);
+  const tb = await getTrialBalance(tenantId, undefined, prisma);
   assert.equal(tb.netDifferencePaise, 0n);
 });
 
 test("EMI Settlement: finance company pays net of processing charges, difference books to expense", async () => {
-  const bankAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1002" } });
-  const emiChargesAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "5101" } });
-  const supplier = await prisma.party.findFirstOrThrow({ where: { partyType: "SUPPLIER" } });
-  const bajaj = await prisma.party.findFirstOrThrow({ where: { partyType: "FINANCE_COMPANY" } });
-  const newPhoneItem = await prisma.itemMaster.findFirstOrThrow({ where: { itemType: "NEW_PHONE" } });
+  const bankAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1002" } } });
+  const emiChargesAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "5101" } } });
+  const supplier = await prisma.party.findFirstOrThrow({ where: { tenantId, partyType: "SUPPLIER" } });
+  const bajaj = await prisma.party.findFirstOrThrow({ where: { tenantId, partyType: "FINANCE_COMPANY" } });
+  const newPhoneItem = await prisma.itemMaster.findFirstOrThrow({ where: { tenantId, itemType: "NEW_PHONE" } });
 
   await postSupplierPurchase(
     {
+      tenantId,
       voucherDate: new Date("2026-04-15T00:00:00.000Z"),
       supplierId: supplier.id,
       paymentMode: "CREDIT",
@@ -255,6 +268,7 @@ test("EMI Settlement: finance company pays net of processing charges, difference
 
   const sale = await postSalesInvoice(
     {
+      tenantId,
       invoiceType: "NORMAL_GST",
       voucherDate: new Date("2026-04-15T00:00:00.000Z"),
       lines: [
@@ -276,6 +290,7 @@ test("EMI Settlement: finance company pays net of processing charges, difference
 
   const settlementVoucher = await settleEmiReceivable(
     {
+      tenantId,
       emiRecordId: emiRec.id,
       voucherDate: new Date("2026-04-18T00:00:00.000Z"),
       bankAccountId: bankAcc.id,
@@ -296,6 +311,6 @@ test("EMI Settlement: finance company pays net of processing charges, difference
   assert.equal(updatedEmi.isSettled, true);
   assert.equal(updatedEmi.chargesPaise, 50000n);
 
-  const tb = await getTrialBalance(undefined, prisma);
+  const tb = await getTrialBalance(tenantId, undefined, prisma);
   assert.equal(tb.netDifferencePaise, 0n);
 });

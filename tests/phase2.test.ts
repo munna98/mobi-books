@@ -11,12 +11,17 @@ import {
 import { getTrialBalance } from "../src/lib/accounting-reports";
 
 const prisma = new PrismaClient();
+let tenantId = "";
 
 test.before(async () => {
   await prisma.$executeRawUnsafe(
-    `TRUNCATE TABLE stock_movements, walk_in_seller_details, purchase_lines, phone_units, item_masters, bill_allocations, ledger_entries, vouchers, voucher_sequences, parties RESTART IDENTITY CASCADE`
+    `TRUNCATE TABLE stock_movements, walk_in_seller_details, purchase_lines, phone_units, item_masters, bill_allocations, ledger_entries, vouchers, voucher_sequences, parties, ledger_accounts, users, tenants RESTART IDENTITY CASCADE`
   );
-  await seedChartOfAccounts(prisma);
+  const tenant = await prisma.tenant.create({
+    data: { name: "Mobi Home", slug: "mobi-home", stateCode: "32", gstin: "32AABCM1234A1Z5" },
+  });
+  tenantId = tenant.id;
+  await seedChartOfAccounts(prisma, tenantId);
 });
 
 test.after(async () => {
@@ -24,9 +29,12 @@ test.after(async () => {
 });
 
 test("1. Supplier purchase posts New Phone IMEI, Accessory qty, Input CGST/SGST & balanced ledger", async () => {
-  const creditorsAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "2001" } });
+  const creditorsAcc = await prisma.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "2001" } },
+  });
   const supplier = await prisma.party.create({
     data: {
+      tenantId,
       name: "Apple Distributor MH",
       partyType: "SUPPLIER",
       stateCode: "27",
@@ -35,14 +43,15 @@ test("1. Supplier purchase posts New Phone IMEI, Accessory qty, Input CGST/SGST 
   });
 
   const phoneItem = await prisma.itemMaster.create({
-    data: { name: "iPhone 15 128GB", itemType: "NEW_PHONE", gstRateBps: 1800 },
+    data: { tenantId, name: "iPhone 15 128GB", itemType: "NEW_PHONE", gstRateBps: 1800 },
   });
   const accItem = await prisma.itemMaster.create({
-    data: { name: "20W USB-C Adapter", itemType: "ACCESSORY", gstRateBps: 1800 },
+    data: { tenantId, name: "20W USB-C Adapter", itemType: "ACCESSORY", gstRateBps: 1800 },
   });
 
   const voucher = await postSupplierPurchase(
     {
+      tenantId,
       voucherDate: new Date("2026-04-05T00:00:00.000Z"),
       supplierId: supplier.id,
       paymentMode: "CREDIT",
@@ -68,7 +77,7 @@ test("1. Supplier purchase posts New Phone IMEI, Accessory qty, Input CGST/SGST 
   assert.equal(voucher.totalPaise, 6490000n);
 
   const unit = await prisma.phoneUnit.findUniqueOrThrow({
-    where: { imei: "351111111111111" },
+    where: { tenantId_imei: { tenantId, imei: "351111111111111" } },
   });
   assert.equal(unit.status, "IN_STOCK");
   assert.equal(unit.purchaseCostPaise, 5000000n);
@@ -78,18 +87,19 @@ test("1. Supplier purchase posts New Phone IMEI, Accessory qty, Input CGST/SGST 
   });
   assert.equal(updatedAcc.stockQty, 5);
 
-  const tb = await getTrialBalance(undefined, prisma);
+  const tb = await getTrialBalance(tenantId, undefined, prisma);
   assert.equal(tb.netDifferencePaise, 0n);
 });
 
 test("2. IMEI cannot be sold twice (and duplicate IMEI purchase is rejected)", async () => {
-  const supplier = await prisma.party.findFirstOrThrow({ where: { partyType: "SUPPLIER" } });
-  const phoneItem = await prisma.itemMaster.findFirstOrThrow({ where: { itemType: "NEW_PHONE" } });
+  const supplier = await prisma.party.findFirstOrThrow({ where: { tenantId, partyType: "SUPPLIER" } });
+  const phoneItem = await prisma.itemMaster.findFirstOrThrow({ where: { tenantId, itemType: "NEW_PHONE" } });
 
   // Duplicate IMEI purchase rejected
   await assert.rejects(async () =>
     postSupplierPurchase(
       {
+        tenantId,
         voucherDate: new Date("2026-04-06T00:00:00.000Z"),
         supplierId: supplier.id,
         paymentMode: "CREDIT",
@@ -108,14 +118,14 @@ test("2. IMEI cannot be sold twice (and duplicate IMEI purchase is rejected)", a
 
   // Mark unit SOLD, then attempt to sell it a second time -> rejected by DB trigger
   await prisma.phoneUnit.update({
-    where: { imei: "351111111111111" },
+    where: { tenantId_imei: { tenantId, imei: "351111111111111" } },
     data: { status: "SOLD" },
   });
 
   await assert.rejects(
     async () =>
       prisma.phoneUnit.update({
-        where: { imei: "351111111111111" },
+        where: { tenantId_imei: { tenantId, imei: "351111111111111" } },
         data: { status: "SOLD" },
       }),
     /cannot be sold twice/
@@ -123,14 +133,14 @@ test("2. IMEI cannot be sold twice (and duplicate IMEI purchase is rejected)", a
 });
 
 test("3. Walk-in used phone purchase posts NO Input GST and requires declaration", async () => {
-  const cashAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1001" } });
-  const usedStockAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1202" } });
-  const inputCgst = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1301" } });
-  const inputSgst = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1302" } });
-  const inputIgst = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1303" } });
+  const cashAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1001" } } });
+  const usedStockAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1202" } } });
+  const inputCgst = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1301" } } });
+  const inputSgst = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1302" } } });
+  const inputIgst = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1303" } } });
 
   const usedItem = await prisma.itemMaster.create({
-    data: { name: "Used iPhone 13 128GB", itemType: "USED_PHONE", gstRateBps: 0 },
+    data: { tenantId, name: "Used iPhone 13 128GB", itemType: "USED_PHONE", gstRateBps: 0 },
   });
 
   // Unsigned declaration rejected
@@ -138,6 +148,7 @@ test("3. Walk-in used phone purchase posts NO Input GST and requires declaration
     async () =>
       postWalkInUsedPhonePurchase(
         {
+          tenantId,
           voucherDate: new Date("2026-04-06T00:00:00.000Z"),
           itemMasterId: usedItem.id,
           imei: "352222222222222",
@@ -156,6 +167,7 @@ test("3. Walk-in used phone purchase posts NO Input GST and requires declaration
 
   const voucher = await postWalkInUsedPhonePurchase(
     {
+      tenantId,
       voucherDate: new Date("2026-04-06T00:00:00.000Z"),
       itemMasterId: usedItem.id,
       imei: "352222222222222",
@@ -184,19 +196,20 @@ test("3. Walk-in used phone purchase posts NO Input GST and requires declaration
   assert.equal(stockEntry?.debitPaise, 800000n);
 
   const unit = await prisma.phoneUnit.findUniqueOrThrow({
-    where: { imei: "352222222222222" },
+    where: { tenantId_imei: { tenantId, imei: "352222222222222" } },
   });
   assert.equal(unit.status, "IN_STOCK");
   assert.equal(unit.itemType, "USED_PHONE");
 });
 
 test("4. Debit Note returns in-stock phone to supplier and reverses Input GST", async () => {
-  const supplier = await prisma.party.findFirstOrThrow({ where: { partyType: "SUPPLIER" } });
-  const phoneItem = await prisma.itemMaster.findFirstOrThrow({ where: { itemType: "NEW_PHONE" } });
+  const supplier = await prisma.party.findFirstOrThrow({ where: { tenantId, partyType: "SUPPLIER" } });
+  const phoneItem = await prisma.itemMaster.findFirstOrThrow({ where: { tenantId, itemType: "NEW_PHONE" } });
 
   // Buy another new phone in stock
   await postSupplierPurchase(
     {
+      tenantId,
       voucherDate: new Date("2026-04-07T00:00:00.000Z"),
       supplierId: supplier.id,
       paymentMode: "CREDIT",
@@ -215,6 +228,7 @@ test("4. Debit Note returns in-stock phone to supplier and reverses Input GST", 
   // Return it via Debit Note
   const dn = await postDebitNote(
     {
+      tenantId,
       voucherDate: new Date("2026-04-08T00:00:00.000Z"),
       supplierId: supplier.id,
       settlementMode: "PARTY",
@@ -233,22 +247,23 @@ test("4. Debit Note returns in-stock phone to supplier and reverses Input GST", 
 
   assert.equal(dn.totalPaise, 2360000n); // 20,000 + 3,600 GST
   const returnedUnit = await prisma.phoneUnit.findUniqueOrThrow({
-    where: { imei: "353333333333333" },
+    where: { tenantId_imei: { tenantId, imei: "353333333333333" } },
   });
   assert.equal(returnedUnit.status, "RETURNED_TO_SUPPLIER");
 
-  const tb = await getTrialBalance(undefined, prisma);
+  const tb = await getTrialBalance(tenantId, undefined, prisma);
   assert.equal(tb.netDifferencePaise, 0n);
 });
 
 test("5. Bulk used-phone purchase from dealer/supplier posts NO Input GST and adds all IMEIs", async () => {
-  const supplier = await prisma.party.findFirstOrThrow({ where: { partyType: "SUPPLIER" } });
-  const usedItem = await prisma.itemMaster.findFirstOrThrow({ where: { itemType: "USED_PHONE" } });
-  const usedStockAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1202" } });
-  const inputCgst = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1301" } });
+  const supplier = await prisma.party.findFirstOrThrow({ where: { tenantId, partyType: "SUPPLIER" } });
+  const usedItem = await prisma.itemMaster.findFirstOrThrow({ where: { tenantId, itemType: "USED_PHONE" } });
+  const usedStockAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1202" } } });
+  const inputCgst = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1301" } } });
 
   const voucher = await postSupplierPurchase(
     {
+      tenantId,
       voucherDate: new Date("2026-04-09T00:00:00.000Z"),
       supplierId: supplier.id,
       paymentMode: "CREDIT",
@@ -267,17 +282,18 @@ test("5. Bulk used-phone purchase from dealer/supplier posts NO Input GST and ad
   assert.equal(entries.find((e) => e.accountId === usedStockAcc.id)?.debitPaise, 2400000n);
 
   const count = await prisma.phoneUnit.count({
-    where: { imei: { in: ["354444444444441", "354444444444442", "354444444444443"] }, status: "IN_STOCK" },
+    where: { tenantId, imei: { in: ["354444444444441", "354444444444442", "354444444444443"] }, status: "IN_STOCK" },
   });
   assert.equal(count, 3);
 });
 
 test("6. Bulk walk-in lot used-phone purchase adds all IMEIs with NO Input GST", async () => {
-  const cashAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1001" } });
-  const usedItem = await prisma.itemMaster.findFirstOrThrow({ where: { itemType: "USED_PHONE" } });
+  const cashAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1001" } } });
+  const usedItem = await prisma.itemMaster.findFirstOrThrow({ where: { tenantId, itemType: "USED_PHONE" } });
 
   const voucher = await postWalkInUsedPhonePurchase(
     {
+      tenantId,
       voucherDate: new Date("2026-04-09T00:00:00.000Z"),
       paymentAccountId: cashAcc.id,
       sellerName: "Lot Seller",
@@ -295,10 +311,10 @@ test("6. Bulk walk-in lot used-phone purchase adds all IMEIs with NO Input GST",
 
   assert.equal(voucher.totalPaise, 1250000n);
   const count = await prisma.phoneUnit.count({
-    where: { imei: { in: ["355555555555551", "355555555555552"] }, status: "IN_STOCK" },
+    where: { tenantId, imei: { in: ["355555555555551", "355555555555552"] }, status: "IN_STOCK" },
   });
   assert.equal(count, 2);
 
-  const tb = await getTrialBalance(undefined, prisma);
+  const tb = await getTrialBalance(tenantId, undefined, prisma);
   assert.equal(tb.netDifferencePaise, 0n);
 });

@@ -2,12 +2,12 @@ import { InvoiceType, ItemType, PrismaClient } from "@prisma/client";
 import { prisma } from "./prisma";
 import { postVoucher, LedgerLineInput } from "./voucher-engine";
 import {
-  SHOP_STATE_CODE,
   computeMarginSchemeGst,
   resolveItemTaxFromData,
   splitInclusiveNormalGst,
   splitNormalGst,
 } from "./shop-config";
+import { getTenantConfig } from "./tenant";
 
 export interface SaleLineInput {
   itemMasterId: string;
@@ -32,6 +32,7 @@ export interface EmiPaymentInput {
 }
 
 export interface SalesInvoiceInput {
+  tenantId: string;
   invoiceType: InvoiceType;
   voucherDate: Date;
   customerId?: string; // Optional for walk-in cash sales; required for credit sales
@@ -46,6 +47,7 @@ export interface SalesInvoiceInput {
 }
 
 export interface CreditNoteInput {
+  tenantId: string;
   voucherDate: Date;
   originalSaleVoucherId: string;
   refundMode: "REVERSAL_SPLIT" | "CASH_BANK" | "PARTY";
@@ -54,6 +56,7 @@ export interface CreditNoteInput {
 }
 
 export interface EmiSettlementInput {
+  tenantId: string;
   emiRecordId: string;
   voucherDate: Date;
   bankAccountId: string;
@@ -71,9 +74,12 @@ const SALES_ACCOUNT_CODE: Record<ItemType, string> = {
 
 async function getAccountByCode(
   tx: Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0],
+  tenantId: string,
   code: string
 ) {
-  const acc = await tx.ledgerAccount.findUnique({ where: { code } });
+  const acc = await tx.ledgerAccount.findUnique({
+    where: { tenantId_code: { tenantId, code } },
+  });
   if (!acc) throw new Error(`System account ${code} not found.`);
   return acc;
 }
@@ -87,25 +93,29 @@ export async function postSalesInvoice(
   }
 
   return client.$transaction(async (tx) => {
+    const tenantConfig = await getTenantConfig(input.tenantId, tx as unknown as PrismaClient);
+
     let customer = null;
     if (input.customerId) {
       customer = await tx.party.findUnique({ where: { id: input.customerId } });
-      if (!customer) throw new Error("Customer not found.");
+      if (!customer || customer.tenantId !== input.tenantId) {
+        throw new Error("Customer not found.");
+      }
     }
 
     const isInterState =
       input.isInterState ??
-      (customer ? customer.stateCode !== SHOP_STATE_CODE : false);
+      (customer ? customer.stateCode !== tenantConfig.stateCode : false);
 
     if ((input.creditCustomerPaise ?? 0n) > 0n && !customer) {
       throw new Error("Customer must be selected for credit sales.");
     }
 
-    const usedStockAcc = await getAccountByCode(tx, "1202");
-    const financeRecvAcc = await getAccountByCode(tx, "1102");
-    const outputCgstAcc = await getAccountByCode(tx, "2101");
-    const outputSgstAcc = await getAccountByCode(tx, "2102");
-    const outputIgstAcc = await getAccountByCode(tx, "2103");
+    const usedStockAcc = await getAccountByCode(tx, input.tenantId, "1202");
+    const financeRecvAcc = await getAccountByCode(tx, input.tenantId, "1102");
+    const outputCgstAcc = await getAccountByCode(tx, input.tenantId, "2101");
+    const outputSgstAcc = await getAccountByCode(tx, input.tenantId, "2102");
+    const outputIgstAcc = await getAccountByCode(tx, input.tenantId, "2103");
 
     const revenueByCode = new Map<string, bigint>();
     let totalCgst = 0n;
@@ -114,7 +124,7 @@ export async function postSalesInvoice(
     let grandTotal = 0n;
 
     const defaultMarginSlab = await tx.taxSlab.findFirst({
-      where: { scheme: "MARGIN_SCHEME", isActive: true },
+      where: { tenantId: input.tenantId, scheme: "MARGIN_SCHEME", isActive: true },
       orderBy: { createdAt: "asc" },
     });
 
@@ -143,7 +153,9 @@ export async function postSalesInvoice(
         where: { id: line.itemMasterId },
         include: { taxSlab: true },
       });
-      if (!item) throw new Error(`Item ${line.itemMasterId} not found.`);
+      if (!item || item.tenantId !== input.tenantId) {
+        throw new Error(`Item ${line.itemMasterId} not found.`);
+      }
       if (line.unitPricePaise <= 0n) {
         throw new Error("Selling price must be greater than zero.");
       }
@@ -166,7 +178,12 @@ export async function postSalesInvoice(
           throw new Error("Phone sale lines must have quantity = 1 per IMEI.");
         }
         const unit = await tx.phoneUnit.findUnique({
-          where: { imei: line.imei.trim() },
+          where: {
+            tenantId_imei: {
+              tenantId: input.tenantId,
+              imei: line.imei.trim(),
+            },
+          },
         });
         if (!unit) throw new Error(`IMEI ${line.imei} not found in stock.`);
         if (unit.status !== "IN_STOCK") {
@@ -185,7 +202,17 @@ export async function postSalesInvoice(
         costPaise = item.avgCostPaise * BigInt(line.quantity);
       }
 
-      const resolvedTax = resolveItemTaxFromData(item, defaultMarginSlab);
+      const resolvedTax = resolveItemTaxFromData(
+        item,
+        defaultMarginSlab ?? {
+          id: "",
+          rateBps: tenantConfig.marginGstRateBps,
+          scheme: "MARGIN_SCHEME",
+        }
+      );
+      const effectiveTaxSlabId = tenantConfig.isGstRegistered
+        ? resolvedTax.taxSlabId || null
+        : null;
       const lineGrossOrBase = line.unitPricePaise * BigInt(line.quantity);
       let taxablePaise = 0n;
       let cgstPaise = 0n;
@@ -193,10 +220,17 @@ export async function postSalesInvoice(
       let igstPaise = 0n;
       let lineTotal = 0n;
       let marginPaise = 0n;
-      const gstRateBps = resolvedTax.rateBps;
-      const taxSlabId = resolvedTax.taxSlabId;
+      const gstRateBps = tenantConfig.isGstRegistered ? resolvedTax.rateBps : 0;
+      const taxSlabId = effectiveTaxSlabId;
 
-      if (resolvedTax.scheme === "MARGIN_SCHEME") {
+      if (!tenantConfig.isGstRegistered) {
+        // Non-GST (unregistered) tenant: never charge output GST
+        taxablePaise = lineGrossOrBase;
+        lineTotal = lineGrossOrBase;
+        if (resolvedTax.scheme === "MARGIN_SCHEME") {
+          marginPaise = lineGrossOrBase - costPaise;
+        }
+      } else if (resolvedTax.scheme === "MARGIN_SCHEME") {
         const marginRes = computeMarginSchemeGst(
           lineGrossOrBase,
           costPaise,
@@ -293,7 +327,7 @@ export async function postSalesInvoice(
       const exItem = await tx.itemMaster.findUnique({
         where: { id: input.exchange.itemMasterId },
       });
-      if (!exItem || exItem.itemType !== "USED_PHONE") {
+      if (!exItem || exItem.tenantId !== input.tenantId || exItem.itemType !== "USED_PHONE") {
         throw new Error("Exchange item master must be of type USED_PHONE.");
       }
       ledgerLines.push({
@@ -307,7 +341,7 @@ export async function postSalesInvoice(
       const finCo = await tx.party.findUnique({
         where: { id: input.emi.financeCompanyId },
       });
-      if (!finCo || finCo.partyType !== "FINANCE_COMPANY") {
+      if (!finCo || finCo.tenantId !== input.tenantId || finCo.partyType !== "FINANCE_COMPANY") {
         throw new Error("Valid Finance Company party is required for EMI.");
       }
       ledgerLines.push({
@@ -330,7 +364,7 @@ export async function postSalesInvoice(
     // Credit legs (Sales accounts + Output GST)
     for (const [code, amount] of revenueByCode.entries()) {
       if (amount > 0n) {
-        const salesAcc = await getAccountByCode(tx, code);
+        const salesAcc = await getAccountByCode(tx, input.tenantId, code);
         ledgerLines.push({
           accountId: salesAcc.id,
           debitPaise: 0n,
@@ -362,6 +396,7 @@ export async function postSalesInvoice(
 
     const voucher = await postVoucher(
       {
+        tenantId: input.tenantId,
         voucherType: "SALES",
         voucherDate: input.voucherDate,
         partyId: customer?.id ?? input.emi?.financeCompanyId ?? null,
@@ -378,6 +413,7 @@ export async function postSalesInvoice(
     for (const sl of preparedLines) {
       await tx.saleLine.create({
         data: {
+          tenantId: input.tenantId,
           voucherId: voucher.id,
           itemMasterId: sl.itemMasterId,
           itemType: sl.itemType,
@@ -405,6 +441,7 @@ export async function postSalesInvoice(
         });
         await tx.stockMovement.create({
           data: {
+            tenantId: input.tenantId,
             voucherId: voucher.id,
             itemMasterId: sl.itemMasterId,
             phoneUnitId: sl.phoneUnitId,
@@ -421,6 +458,7 @@ export async function postSalesInvoice(
         });
         await tx.stockMovement.create({
           data: {
+            tenantId: input.tenantId,
             voucherId: voucher.id,
             itemMasterId: sl.itemMasterId,
             itemType: "ACCESSORY",
@@ -436,6 +474,7 @@ export async function postSalesInvoice(
     if (input.exchange && exchangeVal > 0n) {
       const exUnit = await tx.phoneUnit.create({
         data: {
+          tenantId: input.tenantId,
           imei: input.exchange.imei.trim(),
           imei2: input.exchange.imei2?.trim() || null,
           color: input.exchange.color?.trim() || null,
@@ -449,6 +488,7 @@ export async function postSalesInvoice(
       });
       await tx.exchangeTradeIn.create({
         data: {
+          tenantId: input.tenantId,
           voucherId: voucher.id,
           phoneUnitId: exUnit.id,
           imei: exUnit.imei,
@@ -458,6 +498,7 @@ export async function postSalesInvoice(
       });
       await tx.stockMovement.create({
         data: {
+          tenantId: input.tenantId,
           voucherId: voucher.id,
           itemMasterId: input.exchange.itemMasterId,
           phoneUnitId: exUnit.id,
@@ -473,6 +514,7 @@ export async function postSalesInvoice(
     if (input.emi && emiVal > 0n) {
       await tx.emiRecord.create({
         data: {
+          tenantId: input.tenantId,
           saleVoucherId: voucher.id,
           financeCompanyId: input.emi.financeCompanyId,
           principalPaise: emiVal,
@@ -498,7 +540,7 @@ export async function postSalesCreditNote(
         emiRecord: true,
       },
     });
-    if (!orig || orig.voucherType !== "SALES") {
+    if (!orig || orig.tenantId !== input.tenantId || orig.voucherType !== "SALES") {
       throw new Error("Original SALES voucher not found.");
     }
 
@@ -551,6 +593,7 @@ export async function postSalesCreditNote(
 
     const cn = await postVoucher(
       {
+        tenantId: input.tenantId,
         voucherType: "CREDIT_NOTE",
         voucherDate: input.voucherDate,
         partyId: orig.partyId,
@@ -570,6 +613,7 @@ export async function postSalesCreditNote(
       });
       await tx.stockMovement.create({
         data: {
+          tenantId: input.tenantId,
           voucherId: cn.id,
           itemMasterId: unit.itemMasterId,
           phoneUnitId: unit.id,
@@ -590,6 +634,7 @@ export async function postSalesCreditNote(
         });
         await tx.stockMovement.create({
           data: {
+            tenantId: input.tenantId,
             voucherId: cn.id,
             itemMasterId: sl.itemMasterId,
             itemType: "ACCESSORY",
@@ -626,7 +671,7 @@ export async function settleEmiReceivable(
       where: { id: input.emiRecordId },
       include: { financeCompany: true, saleVoucher: true },
     });
-    if (!emi) throw new Error("EMI record not found.");
+    if (!emi || emi.tenantId !== input.tenantId) throw new Error("EMI record not found.");
     if (emi.isSettled) throw new Error("EMI record is already settled.");
     if (input.receivedPaise <= 0n || input.receivedPaise > emi.principalPaise) {
       throw new Error(
@@ -635,8 +680,8 @@ export async function settleEmiReceivable(
     }
 
     const chargesPaise = emi.principalPaise - input.receivedPaise;
-    const financeRecvAcc = await getAccountByCode(tx, "1102");
-    const emiChargesAcc = await getAccountByCode(tx, "5101");
+    const financeRecvAcc = await getAccountByCode(tx, input.tenantId, "1102");
+    const emiChargesAcc = await getAccountByCode(tx, input.tenantId, "5101");
 
     const lines: LedgerLineInput[] = [
       {
@@ -663,6 +708,7 @@ export async function settleEmiReceivable(
 
     const voucher = await postVoucher(
       {
+        tenantId: input.tenantId,
         voucherType: "RECEIPT",
         voucherDate: input.voucherDate,
         partyId: emi.financeCompanyId,

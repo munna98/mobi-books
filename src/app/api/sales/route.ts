@@ -1,14 +1,18 @@
 import { NextRequest } from "next/server";
 import { InvoiceType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { rupeesToPaise } from "@/lib/money";
 import { postSalesInvoice } from "@/lib/sales-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function GET() {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const sales = await prisma.voucher.findMany({
-      where: { voucherType: "SALES" },
+      where: { tenantId: session.tenantId, voucherType: "SALES" },
       include: {
         party: true,
         saleLines: true,
@@ -25,6 +29,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const body = await req.json();
     const voucherDate = new Date(`${String(body.voucherDate ?? "")}T00:00:00.000Z`);
@@ -78,6 +85,7 @@ export async function POST(req: NextRequest) {
         : 0n;
 
     const voucher = await postSalesInvoice({
+      tenantId: session.tenantId,
       invoiceType: (body.invoiceType as InvoiceType) ?? "NORMAL_GST",
       voucherDate,
       customerId: body.customerId ? String(body.customerId) : undefined,

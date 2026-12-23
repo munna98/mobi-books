@@ -36,6 +36,7 @@ export interface OpeningImportResult {
 }
 
 export async function importOpeningMastersXml(
+  tenantId: string,
   xmlContent: string,
   openingDate: Date,
   client: PrismaClient = prisma
@@ -48,9 +49,15 @@ export async function importOpeningMastersXml(
   let accountsCreated = 0;
   let partiesCreated = 0;
 
-  const debtorsAcc = await client.ledgerAccount.findUniqueOrThrow({ where: { code: "1101" } });
-  const creditorsAcc = await client.ledgerAccount.findUniqueOrThrow({ where: { code: "2001" } });
-  const openingEqAcc = await client.ledgerAccount.findUniqueOrThrow({ where: { code: "3003" } });
+  const debtorsAcc = await client.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "1101" } },
+  });
+  const creditorsAcc = await client.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "2001" } },
+  });
+  const openingEqAcc = await client.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "3003" } },
+  });
 
   const openingLines: LedgerLineInput[] = [];
 
@@ -76,10 +83,11 @@ export async function importOpeningMastersXml(
     const parentLower = parent.toLowerCase();
     if (parentLower.includes("sundry debtor") || parentLower.includes("sundry creditor")) {
       const isDebtor = parentLower.includes("debtor");
-      let party = await client.party.findFirst({ where: { name } });
+      let party = await client.party.findFirst({ where: { tenantId, name } });
       if (!party) {
         party = await client.party.create({
           data: {
+            tenantId,
             name,
             partyType: isDebtor ? "CUSTOMER" : "SUPPLIER",
             phone,
@@ -107,12 +115,15 @@ export async function importOpeningMastersXml(
         });
       }
     } else {
-      let acc = await client.ledgerAccount.findUnique({ where: { name } });
+      let acc = await client.ledgerAccount.findUnique({
+        where: { tenantId_name: { tenantId, name } },
+      });
       if (!acc) {
         const mapped = mapGroupParent(parent);
         const code = `OP${String(Math.floor(1000 + Math.random() * 8999))}-${accountsCreated + 1}`;
         acc = await client.ledgerAccount.create({
           data: {
+            tenantId,
             code,
             name,
             accountType: mapped.accountType,
@@ -160,6 +171,7 @@ export async function importOpeningMastersXml(
 
     const v = await postVoucher(
       {
+        tenantId,
         voucherType: "JOURNAL",
         voucherDate: openingDate,
         narration: "Opening Balances Import",

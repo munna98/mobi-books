@@ -1,15 +1,22 @@
 import { NextRequest } from "next/server";
 import { RepairStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { rupeesToPaise } from "@/lib/money";
 import { createRepairJobCard } from "@/lib/repair-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function GET(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const status = req.nextUrl.searchParams.get("status") as RepairStatus | null;
     const jobs = await prisma.repairJobCard.findMany({
-      where: status ? { status } : undefined,
+      where: {
+        tenantId: session.tenantId,
+        ...(status ? { status } : {}),
+      },
       include: {
         customer: true,
         deliveryVoucher: { select: { voucherNumber: true, totalPaise: true } },
@@ -26,9 +33,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const body = await req.json();
     const job = await createRepairJobCard({
+      tenantId: session.tenantId,
       customerId: body.customerId ? String(body.customerId) : undefined,
       customerName: String(body.customerName ?? ""),
       customerPhone: String(body.customerPhone ?? ""),

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { PartyType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 const PARTY_CONTROL_CODE: Record<PartyType, string> = {
@@ -14,6 +15,9 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const { id } = await params;
     const existing = await prisma.party.findUnique({
@@ -30,7 +34,7 @@ export async function PATCH(
         },
       },
     });
-    if (!existing) {
+    if (!existing || existing.tenantId !== session.tenantId) {
       return jsonError("Party not found.", 404);
     }
 
@@ -64,7 +68,12 @@ export async function PATCH(
         );
       }
       const controlAccount = await prisma.ledgerAccount.findUnique({
-        where: { code: PARTY_CONTROL_CODE[nextType] },
+        where: {
+          tenantId_code: {
+            tenantId: session.tenantId,
+            code: PARTY_CONTROL_CODE[nextType],
+          },
+        },
       });
       if (!controlAccount) {
         return jsonError(
@@ -122,6 +131,9 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const { id } = await params;
     const existing = await prisma.party.findUnique({
@@ -138,7 +150,7 @@ export async function DELETE(
         },
       },
     });
-    if (!existing) {
+    if (!existing || existing.tenantId !== session.tenantId) {
       return jsonError("Party not found.", 404);
     }
 

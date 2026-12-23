@@ -22,23 +22,27 @@ export interface TrialBalanceResult {
 }
 
 export async function getTrialBalance(
+  tenantId: string,
   asOfDate?: Date,
   client: PrismaClient = prisma
 ): Promise<TrialBalanceResult> {
   const accounts = await client.ledgerAccount.findMany({
-    where: { isActive: true },
+    where: { tenantId, isActive: true },
     orderBy: { code: "asc" },
   });
 
   const grouped = await client.ledgerEntry.groupBy({
     by: ["accountId"],
-    where: asOfDate
-      ? {
-          voucher: {
-            voucherDate: { lte: asOfDate },
-          },
-        }
-      : undefined,
+    where: {
+      tenantId,
+      ...(asOfDate
+        ? {
+            voucher: {
+              voucherDate: { lte: asOfDate },
+            },
+          }
+        : {}),
+    },
     _sum: {
       debitPaise: true,
       creditPaise: true,
@@ -95,6 +99,7 @@ export async function getTrialBalance(
 }
 
 export async function getDayBook(
+  tenantId: string,
   fromDate: Date,
   toDate: Date,
   voucherType?: VoucherType,
@@ -102,6 +107,7 @@ export async function getDayBook(
 ) {
   return client.voucher.findMany({
     where: {
+      tenantId,
       voucherDate: {
         gte: fromDate,
         lte: toDate,
@@ -136,6 +142,7 @@ export interface LedgerStatementRow {
 }
 
 export async function getLedgerStatement(
+  tenantId: string,
   accountId: string,
   fromDate?: Date,
   toDate?: Date,
@@ -145,7 +152,7 @@ export async function getLedgerStatement(
   const account = await client.ledgerAccount.findUnique({
     where: { id: accountId },
   });
-  if (!account) {
+  if (!account || account.tenantId !== tenantId) {
     throw new Error("Ledger account not found.");
   }
 
@@ -153,6 +160,7 @@ export async function getLedgerStatement(
   if (fromDate) {
     const prior = await client.ledgerEntry.aggregate({
       where: {
+        tenantId,
         accountId,
         ...(partyId ? { partyId } : {}),
         voucher: { voucherDate: { lt: fromDate } },
@@ -168,6 +176,7 @@ export async function getLedgerStatement(
 
   const entries = await client.ledgerEntry.findMany({
     where: {
+      tenantId,
       accountId,
       ...(partyId ? { partyId } : {}),
       ...(fromDate || toDate
@@ -218,6 +227,7 @@ export async function getLedgerStatement(
 }
 
 export async function getPendingBills(
+  tenantId: string,
   partyId: string,
   kind: "RECEIVABLE" | "PAYABLE",
   client: PrismaClient = prisma
@@ -226,6 +236,7 @@ export async function getPendingBills(
 
   const bills = await client.voucher.findMany({
     where: {
+      tenantId,
       partyId,
       voucherType: targetType,
     },

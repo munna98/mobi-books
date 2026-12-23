@@ -1,14 +1,19 @@
 import { NextRequest } from "next/server";
 import { ItemType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { rupeesToPaise } from "@/lib/money";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function GET(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const itemType = req.nextUrl.searchParams.get("itemType") as ItemType | null;
     const items = await prisma.itemMaster.findMany({
       where: {
+        tenantId: session.tenantId,
         isActive: true,
         ...(itemType ? { itemType } : {}),
       },
@@ -29,6 +34,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const body = await req.json();
     const name = String(body.name ?? "").trim();
@@ -42,7 +50,7 @@ export async function POST(req: NextRequest) {
 
     if (taxSlabId) {
       const slab = await prisma.taxSlab.findUnique({ where: { id: taxSlabId } });
-      if (!slab) {
+      if (!slab || slab.tenantId !== session.tenantId) {
         return jsonError("Selected tax slab not found.");
       }
       gstRateBps = slab.scheme === "EXEMPT" ? 0 : slab.rateBps;
@@ -53,7 +61,9 @@ export async function POST(req: NextRequest) {
         itemType === "USED_PHONE" || gstRateBps === 0
           ? "GST_0"
           : `GST_${Math.round(gstRateBps / 100)}`;
-      const fallbackSlab = await prisma.taxSlab.findUnique({ where: { code: defaultCode } });
+      const fallbackSlab = await prisma.taxSlab.findUnique({
+        where: { tenantId_code: { tenantId: session.tenantId, code: defaultCode } },
+      });
       if (fallbackSlab) {
         taxSlabId = fallbackSlab.id;
         gstRateBps = fallbackSlab.scheme === "EXEMPT" ? 0 : fallbackSlab.rateBps;
@@ -66,6 +76,7 @@ export async function POST(req: NextRequest) {
 
     const item = await prisma.itemMaster.create({
       data: {
+        tenantId: session.tenantId,
         name,
         itemType,
         brand: body.brand ? String(body.brand).trim() : null,

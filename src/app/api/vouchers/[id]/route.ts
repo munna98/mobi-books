@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { getFinancialYear, rupeesToPaise } from "@/lib/money";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
@@ -61,11 +62,12 @@ const voucherDetailInclude = {
   walkInSeller: true,
 };
 
-async function findVoucherByIdOrNumber(idOrNumber: string) {
+async function findVoucherByIdOrNumber(tenantId: string, idOrNumber: string) {
   const key = decodeURIComponent(idOrNumber).trim();
   if (!key) return null;
   return prisma.voucher.findFirst({
     where: {
+      tenantId,
       OR: [
         { id: key },
         { voucherNumber: { equals: key, mode: "insensitive" } },
@@ -79,9 +81,12 @@ export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const { id } = await context.params;
-    const voucher = await findVoucherByIdOrNumber(id);
+    const voucher = await findVoucherByIdOrNumber(session.tenantId, id);
     if (!voucher) {
       return jsonError("Voucher not found.", 404);
     }
@@ -98,9 +103,12 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const { id } = await context.params;
-    const existing = await findVoucherByIdOrNumber(id);
+    const existing = await findVoucherByIdOrNumber(session.tenantId, id);
     if (!existing) {
       return jsonError("Voucher not found.", 404);
     }
@@ -235,6 +243,7 @@ export async function PATCH(
           sumDebit += debitPaise;
           sumCredit += creditPaise;
           return {
+            tenantId: session.tenantId,
             voucherId: existing.id,
             accountId: l.accountId,
             partyId: l.partyId || null,

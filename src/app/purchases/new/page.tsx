@@ -93,6 +93,7 @@ export default function NewPurchasePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [isGstRegistered, setIsGstRegistered] = useState(true);
 
   useEffect(() => {
     setVoucherDate(new Date().toISOString().slice(0, 10));
@@ -100,7 +101,11 @@ export default function NewPurchasePage() {
       fetch("/api/items").then((r) => r.json()),
       fetch("/api/parties").then((r) => r.json()),
       fetch("/api/accounts").then((r) => r.json()),
-    ]).then(([itemData, partyData, accData]) => {
+      fetch("/api/tenant/settings").then((r) => r.json()),
+    ]).then(([itemData, partyData, accData, tenantData]) => {
+      setIsGstRegistered(
+        Boolean(tenantData.tenant?.isGstRegistered ?? tenantData.tenant?.gstin)
+      );
       const allItems: Item[] = itemData.items ?? [];
       setItems(allItems);
       const firstUsed = allItems.find((i) => i.itemType === "USED_PHONE");
@@ -148,6 +153,7 @@ export default function NewPurchasePage() {
     0
   );
   const supplierGst = lines.reduce((s, l) => {
+    if (!isGstRegistered) return s; // Non-GST tenant: no Input GST credit
     const item = supplierItems.find((i) => i.id === l.itemMasterId);
     if (!item || item.itemType === "USED_PHONE") return s; // No Input GST on used phones
     const rate = item.gstRateBps / 10000;
@@ -696,6 +702,9 @@ export default function NewPurchasePage() {
                   </span>
                   <span>
                     GST: <strong>₹{supplierGst.toFixed(2)}</strong>
+                    {!isGstRegistered && (
+                      <span className="text-xs text-slate-500 ml-1">(Non-GST: no ITC)</span>
+                    )}
                   </span>
                   <span className="text-base text-emerald-700">
                     Total Bill: <strong>₹{supplierGrandTotal.toFixed(2)}</strong>

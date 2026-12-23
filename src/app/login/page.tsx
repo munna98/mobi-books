@@ -9,8 +9,8 @@ import { Label } from "@/components/ui/label";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [username, setUsername] = useState("owner");
-  const [pin, setPin] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -22,13 +22,14 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, pin }),
+        body: JSON.stringify({ username, password }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Login failed");
       } else {
-        if (data.user.role === "OWNER") router.push("/owner");
+        if (data.user.role === "SUPER_ADMIN") router.push("/admin");
+        else if (data.user.role === "OWNER") router.push("/owner");
         else if (data.user.role === "COUNTER_STAFF") router.push("/sales/new");
         else router.push("/reports");
         router.refresh();
@@ -42,7 +43,7 @@ export default function LoginPage() {
     <div className="max-w-md mx-auto py-8 space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Sign In — Mobi Home</CardTitle>
+          <CardTitle className="text-xl">Sign In — MobiBooks</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleLogin} className="space-y-4">
@@ -53,19 +54,21 @@ export default function LoginPage() {
                 className="h-10"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter username"
+                autoComplete="username"
                 required
               />
             </div>
             <div>
-              <Label htmlFor="pin">PIN</Label>
+              <Label htmlFor="password">Password</Label>
               <Input
-                id="pin"
+                id="password"
                 type="password"
-                inputMode="numeric"
                 className="h-10"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                placeholder="4-digit PIN"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
+                autoComplete="current-password"
                 required
               />
             </div>
@@ -78,11 +81,17 @@ export default function LoginPage() {
       </Card>
 
       <Card className="bg-slate-50">
-        <CardContent className="pt-4 text-xs text-slate-600 space-y-1">
-          <div className="font-semibold text-slate-800">Default Seeded Roles:</div>
-          <div>• <strong>owner</strong> (PIN: <code>1111</code>) — Full access + Owner Dashboard + Backups</div>
-          <div>• <strong>accountant</strong> (PIN: <code>2222</code>) — Accounting, GST, Opening Import, Reports</div>
-          <div>• <strong>counter</strong> (PIN: <code>3333</code>) — Quick Sale, Buy Stock, Repairs, Phone Stock</div>
+        <CardContent className="pt-4 text-xs text-slate-600 space-y-1.5">
+          <div className="font-semibold text-slate-800">Seeded Accounts:</div>
+          <div>
+            • <strong>superadmin</strong> / <code>admin1234</code> — Platform Super Admin (Manage Clients)
+          </div>
+          <div className="pt-1 font-semibold text-slate-700">Mobi Home (Client 1):</div>
+          <div>• <strong>mobihome_owner</strong> / <code>1111</code> — Owner</div>
+          <div>• <strong>mobihome_accountant</strong> / <code>2222</code> — Accountant</div>
+          <div>• <strong>mobihome_counter</strong> / <code>3333</code> — Counter Staff</div>
+          <div className="pt-1 font-semibold text-slate-700">GadgetHub (Client 2 Demo):</div>
+          <div>• <strong>gadgethub_owner</strong> / <code>1111</code> — Owner</div>
         </CardContent>
       </Card>
     </div>

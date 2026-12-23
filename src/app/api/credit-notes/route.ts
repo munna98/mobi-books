@@ -1,8 +1,12 @@
 import { NextRequest } from "next/server";
+import { requireTenantSession } from "@/lib/auth";
 import { postSalesCreditNote } from "@/lib/sales-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const body = await req.json();
     const voucherDate = new Date(`${String(body.voucherDate ?? "")}T00:00:00.000Z`);
@@ -11,6 +15,7 @@ export async function POST(req: NextRequest) {
     }
 
     const voucher = await postSalesCreditNote({
+      tenantId: session.tenantId,
       voucherDate,
       originalSaleVoucherId: String(body.originalSaleVoucherId ?? ""),
       refundMode:

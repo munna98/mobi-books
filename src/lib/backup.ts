@@ -2,7 +2,10 @@ import { PrismaClient } from "@prisma/client";
 import { prisma } from "./prisma";
 import { serializeBigInts } from "./serialize";
 
-export async function createDatabaseSnapshot(client: PrismaClient = prisma) {
+export async function createDatabaseSnapshot(
+  tenantId: string,
+  client: PrismaClient = prisma
+) {
   const [
     ledgerAccounts,
     parties,
@@ -13,11 +16,12 @@ export async function createDatabaseSnapshot(client: PrismaClient = prisma) {
     emiRecords,
     refurbEntries,
   ] = await Promise.all([
-    client.ledgerAccount.findMany({ orderBy: { code: "asc" } }),
-    client.party.findMany({ orderBy: { name: "asc" } }),
-    client.itemMaster.findMany({ orderBy: { name: "asc" } }),
-    client.phoneUnit.findMany({ orderBy: { createdAt: "asc" } }),
+    client.ledgerAccount.findMany({ where: { tenantId }, orderBy: { code: "asc" } }),
+    client.party.findMany({ where: { tenantId }, orderBy: { name: "asc" } }),
+    client.itemMaster.findMany({ where: { tenantId }, orderBy: { name: "asc" } }),
+    client.phoneUnit.findMany({ where: { tenantId }, orderBy: { createdAt: "asc" } }),
     client.voucher.findMany({
+      where: { tenantId },
       include: {
         ledgerEntries: true,
         allocationsMade: true,
@@ -27,11 +31,12 @@ export async function createDatabaseSnapshot(client: PrismaClient = prisma) {
       orderBy: { createdAt: "asc" },
     }),
     client.repairJobCard.findMany({
+      where: { tenantId },
       include: { partsUsed: true },
       orderBy: { createdAt: "asc" },
     }),
-    client.emiRecord.findMany({ orderBy: { createdAt: "asc" } }),
-    client.refurbEntry.findMany({ orderBy: { createdAt: "asc" } }),
+    client.emiRecord.findMany({ where: { tenantId }, orderBy: { createdAt: "asc" } }),
+    client.refurbEntry.findMany({ where: { tenantId }, orderBy: { createdAt: "asc" } }),
   ]);
 
   return serializeBigInts({

@@ -1,5 +1,6 @@
 import { ItemType, PrismaClient } from "@prisma/client";
 import { prisma } from "./prisma";
+import { getTenantConfig } from "./tenant";
 
 function ageBucket(days: number): "0-30" | "31-60" | "61-90" | "90+" {
   if (days <= 30) return "0-30";
@@ -14,13 +15,15 @@ function diffDays(from: Date, to: Date): number {
 }
 
 export async function getSalesByItemType(
+  tenantId: string,
   fromDate?: Date,
   toDate?: Date,
   client: PrismaClient = prisma
 ) {
   const lines = await client.saleLine.findMany({
-    where:
-      fromDate || toDate
+    where: {
+      tenantId,
+      ...(fromDate || toDate
         ? {
             voucher: {
               voucherDate: {
@@ -29,7 +32,8 @@ export async function getSalesByItemType(
               },
             },
           }
-        : undefined,
+        : {}),
+    },
   });
 
   const types: ItemType[] = ["NEW_PHONE", "USED_PHONE", "ACCESSORY", "SERVICE"];
@@ -71,9 +75,12 @@ export async function getSalesByItemType(
   return Array.from(map.values());
 }
 
-export async function getUsedPhoneMarginReport(client: PrismaClient = prisma) {
+export async function getUsedPhoneMarginReport(
+  tenantId: string,
+  client: PrismaClient = prisma
+) {
   const soldLines = await client.saleLine.findMany({
-    where: { itemType: "USED_PHONE" },
+    where: { tenantId, itemType: "USED_PHONE" },
     include: {
       voucher: { select: { voucherNumber: true, voucherDate: true } },
     },
@@ -82,7 +89,7 @@ export async function getUsedPhoneMarginReport(client: PrismaClient = prisma) {
 
   const imeis = soldLines.map((l) => l.imei).filter((x): x is string => Boolean(x));
   const units = await client.phoneUnit.findMany({
-    where: { imei: { in: imeis } },
+    where: { tenantId, imei: { in: imeis } },
   });
   const unitMap = new Map(units.map((u) => [u.imei, u]));
 
@@ -109,12 +116,13 @@ export async function getUsedPhoneMarginReport(client: PrismaClient = prisma) {
 }
 
 export async function getStockReport(
+  tenantId: string,
   asOfDate: Date = new Date(),
   client: PrismaClient = prisma
 ) {
   const [inStockPhones, accessories] = await Promise.all([
     client.phoneUnit.findMany({
-      where: { status: "IN_STOCK" },
+      where: { tenantId, status: "IN_STOCK" },
       include: {
         itemMaster: { select: { name: true } },
         purchaseVoucher: { select: { voucherNumber: true, voucherDate: true } },
@@ -122,7 +130,7 @@ export async function getStockReport(
       orderBy: { createdAt: "asc" },
     }),
     client.itemMaster.findMany({
-      where: { itemType: "ACCESSORY", isActive: true, stockQty: { gt: 0 } },
+      where: { tenantId, itemType: "ACCESSORY", isActive: true, stockQty: { gt: 0 } },
       orderBy: { name: "asc" },
     }),
   ]);
@@ -157,17 +165,18 @@ export async function getStockReport(
 }
 
 export async function getOutstandingReport(
+  tenantId: string,
   asOfDate: Date = new Date(),
   client: PrismaClient = prisma
 ) {
   const [salesBills, purchaseBills] = await Promise.all([
     client.voucher.findMany({
-      where: { voucherType: "SALES", partyId: { not: null } },
+      where: { tenantId, voucherType: "SALES", partyId: { not: null } },
       include: { party: true, allocationsReceived: true },
       orderBy: { voucherDate: "asc" },
     }),
     client.voucher.findMany({
-      where: { voucherType: "PURCHASE", partyId: { not: null } },
+      where: { tenantId, voucherType: "PURCHASE", partyId: { not: null } },
       include: { party: true, allocationsReceived: true },
       orderBy: { voucherDate: "asc" },
     }),
@@ -200,13 +209,17 @@ export async function getOutstandingReport(
   };
 }
 
-export async function getPnlAndBalanceSheet(client: PrismaClient = prisma) {
+export async function getPnlAndBalanceSheet(
+  tenantId: string,
+  client: PrismaClient = prisma
+) {
   const accounts = await client.ledgerAccount.findMany({
-    where: { isActive: true },
+    where: { tenantId, isActive: true },
     orderBy: { code: "asc" },
   });
   const sums = await client.ledgerEntry.groupBy({
     by: ["accountId"],
+    where: { tenantId },
     _sum: { debitPaise: true, creditPaise: true },
   });
   const sumMap = new Map(
@@ -279,12 +292,14 @@ export async function getPnlAndBalanceSheet(client: PrismaClient = prisma) {
 }
 
 export async function getGstSummary(
+  tenantId: string,
   fromDate?: Date,
   toDate?: Date,
   client: PrismaClient = prisma
 ) {
-  const dateFilter =
-    fromDate || toDate
+  const dateFilter = {
+    tenantId,
+    ...(fromDate || toDate
       ? {
           voucher: {
             voucherDate: {
@@ -293,9 +308,10 @@ export async function getGstSummary(
             },
           },
         }
-      : undefined;
+      : {}),
+  };
 
-  const [saleLines, purchaseLines] = await Promise.all([
+  const [saleLines, purchaseLines, tenantConfig] = await Promise.all([
     client.saleLine.findMany({
       where: dateFilter,
       include: { voucher: { include: { party: true } } },
@@ -303,6 +319,7 @@ export async function getGstSummary(
     client.purchaseLine.findMany({
       where: dateFilter,
     }),
+    getTenantConfig(tenantId, client),
   ]);
 
   const normalSales = saleLines.filter((l) => l.invoiceType !== "MARGIN_SCHEME");
@@ -339,6 +356,8 @@ export async function getGstSummary(
   const totalOutIgst = normalSummary.igstPaise + marginSummary.igstPaise;
 
   return {
+    isGstRegistered: tenantConfig.isGstRegistered,
+    gstin: tenantConfig.gstin,
     gstr1: {
       b2b: sumTax(b2bNormal),
       b2c: sumTax(b2cNormal),
@@ -361,9 +380,13 @@ export async function getGstSummary(
   };
 }
 
-export async function getRepairAndReturnsReport(client: PrismaClient = prisma) {
+export async function getRepairAndReturnsReport(
+  tenantId: string,
+  client: PrismaClient = prisma
+) {
   const [repairs, returns] = await Promise.all([
     client.repairJobCard.findMany({
+      where: { tenantId },
       include: {
         partsUsed: { include: { itemMaster: { select: { name: true } } } },
         deliveryVoucher: { select: { voucherNumber: true } },
@@ -371,7 +394,7 @@ export async function getRepairAndReturnsReport(client: PrismaClient = prisma) {
       orderBy: { createdAt: "desc" },
     }),
     client.voucher.findMany({
-      where: { voucherType: { in: ["CREDIT_NOTE", "DEBIT_NOTE"] } },
+      where: { tenantId, voucherType: { in: ["CREDIT_NOTE", "DEBIT_NOTE"] } },
       include: { party: { select: { name: true } } },
       orderBy: { voucherDate: "desc" },
     }),

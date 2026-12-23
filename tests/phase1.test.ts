@@ -8,14 +8,19 @@ import { getTrialBalance, getDayBook, getLedgerStatement } from "../src/lib/acco
 import { rupeesToPaise } from "../src/lib/money";
 
 const prisma = new PrismaClient();
+let tenantId = "";
 
 test.before(async () => {
   // Clean transactional tables for deterministic test run (TRUNCATE bypasses row-level DELETE triggers)
   await prisma.$executeRawUnsafe(
-    `TRUNCATE TABLE bill_allocations, ledger_entries, vouchers, voucher_sequences RESTART IDENTITY CASCADE`
+    `TRUNCATE TABLE bill_allocations, ledger_entries, vouchers, voucher_sequences, parties, ledger_accounts, users, tenants RESTART IDENTITY CASCADE`
   );
 
-  await seedChartOfAccounts(prisma);
+  const tenant = await prisma.tenant.create({
+    data: { name: "Mobi Home", slug: "mobi-home", stateCode: "32" },
+  });
+  tenantId = tenant.id;
+  await seedChartOfAccounts(prisma, tenantId);
 });
 
 test.after(async () => {
@@ -30,13 +35,18 @@ test("1. Money helper converts rupees to exact integer paise without floats", ()
 });
 
 test("2. Unbalanced voucher is rejected by voucher engine", async () => {
-  const cash = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1001" } });
-  const capital = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "3001" } });
+  const cash = await prisma.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "1001" } },
+  });
+  const capital = await prisma.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "3001" } },
+  });
 
   await assert.rejects(
     async () =>
       postVoucher(
         {
+          tenantId,
           voucherType: "JOURNAL",
           voucherDate: new Date("2026-04-01T00:00:00.000Z"),
           narration: "Unbalanced test",
@@ -53,24 +63,31 @@ test("2. Unbalanced voucher is rejected by voucher engine", async () => {
 });
 
 test("3. Unbalanced voucher is rejected directly by Postgres DB trigger", async () => {
-  const cash = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1001" } });
-  const capital = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "3001" } });
+  const cash = await prisma.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "1001" } },
+  });
+  const capital = await prisma.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "3001" } },
+  });
 
   await assert.rejects(
     async () =>
       prisma.$transaction(async (tx) => {
         await tx.$executeRawUnsafe(
-          `INSERT INTO vouchers (id, "voucherNumber", "voucherType", "voucherDate", "financialYear", "totalPaise")
-           VALUES ('raw_v1', 'JV/RAW/0001', 'JOURNAL', '2026-04-01', '2026-27', 5000)`
+          `INSERT INTO vouchers (id, "tenantId", "voucherNumber", "voucherType", "voucherDate", "financialYear", "totalPaise")
+           VALUES ('raw_v1', $1, 'JV/RAW/0001', 'JOURNAL', '2026-04-01', '2026-27', 5000)`,
+          tenantId
         );
         await tx.$executeRawUnsafe(
-          `INSERT INTO ledger_entries (id, "voucherId", "accountId", "debitPaise", "creditPaise")
-           VALUES ('raw_le1', 'raw_v1', $1, 5000, 0)`,
+          `INSERT INTO ledger_entries (id, "tenantId", "voucherId", "accountId", "debitPaise", "creditPaise")
+           VALUES ('raw_le1', $1, 'raw_v1', $2, 5000, 0)`,
+          tenantId,
           cash.id
         );
         await tx.$executeRawUnsafe(
-          `INSERT INTO ledger_entries (id, "voucherId", "accountId", "debitPaise", "creditPaise")
-           VALUES ('raw_le2', 'raw_v1', $1, 0, 4000)`,
+          `INSERT INTO ledger_entries (id, "tenantId", "voucherId", "accountId", "debitPaise", "creditPaise")
+           VALUES ('raw_le2', $1, 'raw_v1', $2, 0, 4000)`,
+          tenantId,
           capital.id
         );
       }),
@@ -79,14 +96,23 @@ test("3. Unbalanced voucher is rejected directly by Postgres DB trigger", async 
 });
 
 test("4. Balanced Journal, Contra, Receipt, and Payment post & Trial Balance nets to zero", async () => {
-  const cash = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1001" } });
-  const bank = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1002" } });
-  const capital = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "3001" } });
-  const rent = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "5102" } });
+  const cash = await prisma.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "1001" } },
+  });
+  const bank = await prisma.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "1002" } },
+  });
+  const capital = await prisma.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "3001" } },
+  });
+  const rent = await prisma.ledgerAccount.findUniqueOrThrow({
+    where: { tenantId_code: { tenantId, code: "5102" } },
+  });
 
   // Journal: Owner introduces Rs 1,00,000 cash
   const jv = await postVoucher(
     {
+      tenantId,
       voucherType: "JOURNAL",
       voucherDate: new Date("2026-04-01T00:00:00.000Z"),
       narration: "Initial capital",
@@ -103,6 +129,7 @@ test("4. Balanced Journal, Contra, Receipt, and Payment post & Trial Balance net
   // Contra: Deposit Rs 60,000 from Cash to Bank
   const ct = await postVoucher(
     {
+      tenantId,
       voucherType: "CONTRA",
       voucherDate: new Date("2026-04-02T00:00:00.000Z"),
       narration: "Cash deposited to bank",
@@ -119,6 +146,7 @@ test("4. Balanced Journal, Contra, Receipt, and Payment post & Trial Balance net
   // Payment: Pay Rs 15,000 shop rent from Bank
   const py = await postVoucher(
     {
+      tenantId,
       voucherType: "PAYMENT",
       voucherDate: new Date("2026-04-03T00:00:00.000Z"),
       narration: "April shop rent",
@@ -133,13 +161,14 @@ test("4. Balanced Journal, Contra, Receipt, and Payment post & Trial Balance net
   assert.match(py.voucherNumber, /^PY\/26-27\/\d{4}$/);
 
   // Verify Trial Balance nets to zero
-  const tb = await getTrialBalance(undefined, prisma);
+  const tb = await getTrialBalance(tenantId, undefined, prisma);
   assert.equal(tb.netDifferencePaise, 0n);
   assert.equal(tb.totalClosingDebitPaise, 10000000n);
   assert.equal(tb.totalClosingCreditPaise, 10000000n);
 
   // Verify Day Book and Ledger Statement
   const dayBook = await getDayBook(
+    tenantId,
     new Date("2026-04-01T00:00:00.000Z"),
     new Date("2026-04-30T00:00:00.000Z"),
     undefined,
@@ -147,7 +176,7 @@ test("4. Balanced Journal, Contra, Receipt, and Payment post & Trial Balance net
   );
   assert.equal(dayBook.length, 3);
 
-  const bankStmt = await getLedgerStatement(bank.id, undefined, undefined, undefined, prisma);
+  const bankStmt = await getLedgerStatement(tenantId, bank.id, undefined, undefined, undefined, prisma);
   assert.equal(bankStmt.closingBalancePaise, 4500000n); // 60,000 - 15,000 = 45,000 Dr
 });
 

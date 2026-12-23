@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { rupeesToPaise } from "@/lib/money";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
@@ -7,10 +8,13 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const { id } = await params;
     const existing = await prisma.itemMaster.findUnique({ where: { id } });
-    if (!existing) {
+    if (!existing || existing.tenantId !== session.tenantId) {
       return jsonError("Item not found.", 404);
     }
 
@@ -33,7 +37,7 @@ export async function PATCH(
       const nextSlabId = body.taxSlabId ? String(body.taxSlabId).trim() : null;
       if (nextSlabId) {
         const slab = await prisma.taxSlab.findUnique({ where: { id: nextSlabId } });
-        if (!slab) {
+        if (!slab || slab.tenantId !== session.tenantId) {
           return jsonError("Selected tax slab not found.");
         }
         taxSlabId = slab.id;
@@ -84,6 +88,9 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const { id } = await params;
     const existing = await prisma.itemMaster.findUnique({
@@ -101,7 +108,7 @@ export async function DELETE(
         },
       },
     });
-    if (!existing) {
+    if (!existing || existing.tenantId !== session.tenantId) {
       return jsonError("Item not found.", 404);
     }
 

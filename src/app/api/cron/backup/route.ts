@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createDatabaseSnapshot } from "@/lib/backup";
 import { getSessionUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 
 export async function GET(req: NextRequest) {
   try {
@@ -8,14 +9,25 @@ export async function GET(req: NextRequest) {
     const authHeader = req.headers.get("authorization");
     const user = await getSessionUser();
 
-    const authorizedByCron = cronSecret && authHeader === `Bearer ${cronSecret}`;
-    const authorizedByOwner = user?.role === "OWNER";
-    if (cronSecret && !authorizedByCron && !authorizedByOwner) {
+    const authorizedByCron = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
+    const authorizedByOwner = user?.role === "OWNER" && Boolean(user.tenantId);
+    if (!authorizedByCron && !authorizedByOwner) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const snapshot = await createDatabaseSnapshot();
-    const filename = `mobi-home-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    let tenantId = user?.tenantId ?? req.nextUrl.searchParams.get("tenantId");
+    let slug = user?.tenantSlug ?? "mobibooks";
+    if (!tenantId) {
+      const firstTenant = await prisma.tenant.findFirst({ orderBy: { createdAt: "asc" } });
+      if (!firstTenant) {
+        return NextResponse.json({ error: "No tenant found" }, { status: 404 });
+      }
+      tenantId = firstTenant.id;
+      slug = firstTenant.slug;
+    }
+
+    const snapshot = await createDatabaseSnapshot(tenantId);
+    const filename = `${slug}-backup-${new Date().toISOString().slice(0, 10)}.json`;
 
     return new NextResponse(JSON.stringify(snapshot, null, 2), {
       status: 200,

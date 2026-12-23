@@ -1,12 +1,17 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { rupeesToPaise } from "@/lib/money";
 import { addUsedPhoneRefurbCost } from "@/lib/repair-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function GET() {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const entries = await prisma.refurbEntry.findMany({
+      where: { tenantId: session.tenantId },
       include: {
         phoneUnit: { include: { itemMaster: { select: { name: true } } } },
         voucher: { select: { voucherNumber: true, voucherDate: true } },
@@ -22,6 +27,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const body = await req.json();
     const voucherDate = new Date(`${String(body.voucherDate ?? "")}T00:00:00.000Z`);
@@ -30,6 +38,7 @@ export async function POST(req: NextRequest) {
     }
 
     const res = await addUsedPhoneRefurbCost({
+      tenantId: session.tenantId,
       phoneUnitId: String(body.phoneUnitId ?? ""),
       voucherDate,
       mode: body.mode === "STOCK_PART" ? "STOCK_PART" : "CASH_BANK",

@@ -1,9 +1,14 @@
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { getOutstandingReport, getSalesByItemType } from "@/lib/business-reports";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function GET() {
+  const { session, error } = await requireTenantSession(["OWNER"]);
+  if (error) return error;
+
   try {
+    const tid = session.tenantId;
     const now = new Date();
     const todayStr = now.toISOString().slice(0, 10);
     const today = new Date(`${todayStr}T00:00:00.000Z`);
@@ -23,32 +28,32 @@ export async function GET() {
       readyRepairsCount,
       recentSales,
     ] = await Promise.all([
-      getSalesByItemType(today, today),
-      getSalesByItemType(monthStart, today),
-      getSalesByItemType(),
-      getOutstandingReport(today),
+      getSalesByItemType(tid, today, today),
+      getSalesByItemType(tid, monthStart, today),
+      getSalesByItemType(tid),
+      getOutstandingReport(tid, today),
       prisma.emiRecord.aggregate({
-        where: { isSettled: false },
+        where: { tenantId: tid, isSettled: false },
         _sum: { principalPaise: true },
         _count: { id: true },
       }),
       prisma.ledgerAccount.findMany({
-        where: { subGroup: { in: ["CASH", "BANK"] }, isActive: true },
+        where: { tenantId: tid, subGroup: { in: ["CASH", "BANK"] }, isActive: true },
         orderBy: { code: "asc" },
       }),
-      prisma.phoneUnit.count({ where: { status: "IN_STOCK", itemType: "NEW_PHONE" } }),
-      prisma.phoneUnit.count({ where: { status: "IN_STOCK", itemType: "USED_PHONE" } }),
+      prisma.phoneUnit.count({ where: { tenantId: tid, status: "IN_STOCK", itemType: "NEW_PHONE" } }),
+      prisma.phoneUnit.count({ where: { tenantId: tid, status: "IN_STOCK", itemType: "USED_PHONE" } }),
       prisma.itemMaster.aggregate({
-        where: { itemType: "ACCESSORY", isActive: true },
+        where: { tenantId: tid, itemType: "ACCESSORY", isActive: true },
         _count: { id: true },
         _sum: { stockQty: true },
       }),
       prisma.repairJobCard.count({
-        where: { status: { in: ["RECEIVED", "IN_REPAIR", "READY"] } },
+        where: { tenantId: tid, status: { in: ["RECEIVED", "IN_REPAIR", "READY"] } },
       }),
-      prisma.repairJobCard.count({ where: { status: "READY" } }),
+      prisma.repairJobCard.count({ where: { tenantId: tid, status: "READY" } }),
       prisma.voucher.findMany({
-        where: { voucherType: "SALES" },
+        where: { tenantId: tid, voucherType: "SALES" },
         orderBy: [{ voucherDate: "desc" }, { createdAt: "desc" }],
         take: 5,
         select: {
@@ -64,7 +69,7 @@ export async function GET() {
     const cashBankBalances = await Promise.all(
       cashBankAccounts.map(async (acc) => {
         const agg = await prisma.ledgerEntry.aggregate({
-          where: { accountId: acc.id },
+          where: { tenantId: tid, accountId: acc.id },
           _sum: { debitPaise: true, creditPaise: true },
         });
         const bal = (agg._sum.debitPaise ?? 0n) - (agg._sum.creditPaise ?? 0n);

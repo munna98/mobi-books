@@ -23,6 +23,7 @@ export interface BillAllocationInput {
 }
 
 export interface PostVoucherInput {
+  tenantId: string;
   voucherType: VoucherType;
   voucherDate: Date;
   partyId?: string | null;
@@ -84,12 +85,14 @@ export function validateVoucherLines(lines: LedgerLineInput[]): bigint {
 
 async function nextVoucherNumber(
   tx: Prisma.TransactionClient,
+  tenantId: string,
   voucherType: VoucherType,
   financialYear: string
 ): Promise<string> {
   const seq = await tx.voucherSequence.upsert({
     where: {
-      voucherType_financialYear: {
+      tenantId_voucherType_financialYear: {
+        tenantId,
         voucherType,
         financialYear,
       },
@@ -98,6 +101,7 @@ async function nextVoucherNumber(
       lastNumber: { increment: 1 },
     },
     create: {
+      tenantId,
       voucherType,
       financialYear,
       lastNumber: 1,
@@ -130,9 +134,9 @@ export async function postVoucher(
           }
           const target = await tx.voucher.findUnique({
             where: { id: alloc.targetVoucherId },
-            select: { id: true, partyId: true },
+            select: { id: true, tenantId: true, partyId: true },
           });
-          if (!target) {
+          if (!target || target.tenantId !== input.tenantId) {
             throw new Error(`Target bill ${alloc.targetVoucherId} not found.`);
           }
           if (target.partyId !== alloc.partyId) {
@@ -144,12 +148,14 @@ export async function postVoucher(
 
     const voucherNumber = await nextVoucherNumber(
       tx,
+      input.tenantId,
       input.voucherType,
       financialYear
     );
 
     const voucher = await tx.voucher.create({
       data: {
+        tenantId: input.tenantId,
         voucherNumber,
         voucherType: input.voucherType,
         voucherDate: input.voucherDate,
@@ -160,6 +166,7 @@ export async function postVoucher(
         totalPaise,
         ledgerEntries: {
           create: input.lines.map((line) => ({
+            tenantId: input.tenantId,
             accountId: line.accountId,
             partyId: line.partyId ?? null,
             debitPaise: line.debitPaise,
@@ -171,6 +178,7 @@ export async function postVoucher(
           ? {
               allocationsMade: {
                 create: input.allocations.map((alloc) => ({
+                  tenantId: input.tenantId,
                   targetVoucherId: alloc.targetVoucherId ?? null,
                   partyId: alloc.partyId,
                   allocationType: alloc.allocationType,

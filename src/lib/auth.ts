@@ -1,33 +1,41 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 
-const SESSION_COOKIE = "mobi_session";
+const SESSION_COOKIE = "mobibooks_session";
 
 function getSecret(): string {
-  return process.env.SESSION_SECRET || "mobi-home-local-session-secret-change-me";
+  return process.env.SESSION_SECRET || "mobibooks-local-session-secret-change-me";
 }
 
-export function hashPin(pin: string): string {
+export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(pin, salt, 32).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 32).toString("hex");
   return `${salt}:${derived}`;
 }
 
-export function verifyPin(pin: string, storedHash: string): boolean {
+export function verifyPassword(password: string, storedHash: string): boolean {
   const [salt, hash] = storedHash.split(":");
   if (!salt || !hash) return false;
-  const derived = crypto.scryptSync(pin, salt, 32);
+  const derived = crypto.scryptSync(password, salt, 32);
   const expected = Buffer.from(hash, "hex");
   if (derived.length !== expected.length) return false;
   return crypto.timingSafeEqual(derived, expected);
 }
+
+// Backwards-compatible aliases
+export const hashPin = hashPassword;
+export const verifyPin = verifyPassword;
 
 export interface SessionPayload {
   userId: string;
   username: string;
   name: string;
   role: UserRole;
+  tenantId: string | null;
+  tenantName: string | null;
+  tenantSlug: string | null;
   exp: number;
 }
 
@@ -75,6 +83,60 @@ export async function getSessionUser(): Promise<SessionPayload | null> {
   } catch {
     return null;
   }
+}
+
+export async function requireTenantSession(
+  allowedRoles?: UserRole[]
+): Promise<
+  | { session: SessionPayload & { tenantId: string }; error: null }
+  | { session: null; error: NextResponse }
+> {
+  const session = await getSessionUser();
+  if (!session) {
+    return {
+      session: null,
+      error: NextResponse.json({ error: "Authentication required" }, { status: 401 }),
+    };
+  }
+  if (!session.tenantId) {
+    return {
+      session: null,
+      error: NextResponse.json(
+        { error: "A tenant workspace is required for this action" },
+        { status: 403 }
+      ),
+    };
+  }
+  if (allowedRoles && !allowedRoles.includes(session.role)) {
+    return {
+      session: null,
+      error: NextResponse.json({ error: "Insufficient permissions" }, { status: 403 }),
+    };
+  }
+  return {
+    session: session as SessionPayload & { tenantId: string },
+    error: null,
+  };
+}
+
+export async function requireSuperAdmin(): Promise<
+  | { session: SessionPayload; error: null }
+  | { session: null; error: NextResponse }
+> {
+  const session = await getSessionUser();
+  if (!session) {
+    return {
+      session: null,
+      error: NextResponse.json({ error: "Authentication required" }, { status: 401 }),
+    };
+  }
+  if (session.role !== "SUPER_ADMIN") {
+    return {
+      session: null,
+      error: NextResponse.json({ error: "Super Admin access required" }, { status: 403 }),
+    };
+  }
+  return { session, error: null };
 }
 
 export { SESSION_COOKIE };

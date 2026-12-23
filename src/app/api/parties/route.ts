@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { PartyType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 const PARTY_CONTROL_CODE: Record<PartyType, string> = {
@@ -11,10 +12,14 @@ const PARTY_CONTROL_CODE: Record<PartyType, string> = {
 };
 
 export async function GET(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const partyType = req.nextUrl.searchParams.get("partyType") as PartyType | null;
     const parties = await prisma.party.findMany({
       where: {
+        tenantId: session.tenantId,
         isActive: true,
         ...(partyType ? { partyType } : {}),
       },
@@ -28,6 +33,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const body = await req.json();
     const name = String(body.name ?? "").trim();
@@ -38,7 +46,9 @@ export async function POST(req: NextRequest) {
 
     const controlCode = PARTY_CONTROL_CODE[partyType];
     const controlAccount = await prisma.ledgerAccount.findUnique({
-      where: { code: controlCode },
+      where: {
+        tenantId_code: { tenantId: session.tenantId, code: controlCode },
+      },
     });
     if (!controlAccount) {
       return jsonError(`Control account ${controlCode} not found. Run seed first.`, 500);
@@ -46,6 +56,7 @@ export async function POST(req: NextRequest) {
 
     const party = await prisma.party.create({
       data: {
+        tenantId: session.tenantId,
         name,
         partyType,
         phone: body.phone ? String(body.phone).trim() : null,

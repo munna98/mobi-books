@@ -9,6 +9,8 @@ import {
 
 interface GstReportData {
   gst: {
+    isGstRegistered: boolean;
+    gstin: string | null;
     gstr1: {
       b2b: { taxablePaise: string; cgstPaise: string; sgstPaise: string; igstPaise: string };
       b2c: { taxablePaise: string; cgstPaise: string; sgstPaise: string; igstPaise: string };
@@ -44,6 +46,14 @@ export default function GstReportPage() {
         onApply={load}
         loading={loading}
       />
+
+      {data && !data.gst.isGstRegistered && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <strong>Non-GST Shop (Unregistered):</strong> No GSTIN is configured for this tenant.
+          Output GST is not charged on sales and Input Tax Credit is not claimed on purchases, so
+          GSTR-1 / GSTR-3B filing is not applicable.
+        </div>
+      )}
 
       {data && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

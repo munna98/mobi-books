@@ -1,11 +1,15 @@
 import { NextRequest } from "next/server";
 import { AllocationType, VoucherType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { postVoucher } from "@/lib/voucher-engine";
 import { rupeesToPaise } from "@/lib/money";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function GET(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
     const voucherType = req.nextUrl.searchParams.get("voucherType") as VoucherType | null;
@@ -13,6 +17,7 @@ export async function GET(req: NextRequest) {
 
     const vouchers = await prisma.voucher.findMany({
       where: {
+        tenantId: session.tenantId,
         ...(voucherType ? { voucherType } : {}),
         ...(taxStatus === "POSTED"
           ? { taxPostedAt: { not: null } }
@@ -54,6 +59,9 @@ function parseDate(dateStr: string): Date {
 }
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const body = await req.json();
     const voucherType = body.voucherType as VoucherType;
@@ -72,6 +80,7 @@ export async function POST(req: NextRequest) {
       }));
 
       const voucher = await postVoucher({
+        tenantId: session.tenantId,
         voucherType: "JOURNAL",
         voucherDate,
         referenceNo,
@@ -91,7 +100,7 @@ export async function POST(req: NextRequest) {
       }
 
       const accounts = await prisma.ledgerAccount.findMany({
-        where: { id: { in: [fromAccountId, toAccountId] } },
+        where: { tenantId: session.tenantId, id: { in: [fromAccountId, toAccountId] } },
       });
       if (accounts.length !== 2) {
         return jsonError("Invalid Cash/Bank account selected.");
@@ -105,6 +114,7 @@ export async function POST(req: NextRequest) {
       }
 
       const voucher = await postVoucher({
+        tenantId: session.tenantId,
         voucherType: "CONTRA",
         voucherDate,
         referenceNo,
@@ -133,7 +143,11 @@ export async function POST(req: NextRequest) {
       const cashBank = await prisma.ledgerAccount.findUnique({
         where: { id: cashBankAccountId },
       });
-      if (!cashBank || (cashBank.subGroup !== "CASH" && cashBank.subGroup !== "BANK")) {
+      if (
+        !cashBank ||
+        cashBank.tenantId !== session.tenantId ||
+        (cashBank.subGroup !== "CASH" && cashBank.subGroup !== "BANK")
+      ) {
         return jsonError("Selected mode account must be a Cash or Bank account.");
       }
 
@@ -178,6 +192,7 @@ export async function POST(req: NextRequest) {
             ];
 
       const voucher = await postVoucher({
+        tenantId: session.tenantId,
         voucherType,
         voucherDate,
         partyId,

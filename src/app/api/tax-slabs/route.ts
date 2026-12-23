@@ -1,14 +1,21 @@
 import { NextRequest } from "next/server";
 import { ItemType, TaxScheme } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/serialize";
-import { seedTaxSlabs } from "../../../../prisma/seed";
+import { seedTenantTaxSlabs } from "@/lib/tenant";
 
 export async function GET(req: NextRequest) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const includeInactive = req.nextUrl.searchParams.get("includeInactive") === "true";
     let slabs = await prisma.taxSlab.findMany({
-      where: includeInactive ? {} : { isActive: true },
+      where: {
+        tenantId: session.tenantId,
+        ...(includeInactive ? {} : { isActive: true }),
+      },
       include: {
         _count: {
           select: { items: { where: { isActive: true } } },
@@ -18,9 +25,12 @@ export async function GET(req: NextRequest) {
     });
 
     if (slabs.length === 0) {
-      await seedTaxSlabs(prisma);
+      await seedTenantTaxSlabs(prisma, session.tenantId);
       slabs = await prisma.taxSlab.findMany({
-        where: includeInactive ? {} : { isActive: true },
+        where: {
+          tenantId: session.tenantId,
+          ...(includeInactive ? {} : { isActive: true }),
+        },
         include: {
           _count: {
             select: { items: { where: { isActive: true } } },
@@ -37,6 +47,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession(["OWNER", "ACCOUNTANT"]);
+  if (error) return error;
+
   try {
     const body = await req.json();
     const code = String(body.code ?? "").trim().toUpperCase().replace(/\s+/g, "_");
@@ -54,6 +67,7 @@ export async function POST(req: NextRequest) {
     const rateBps = scheme === "EXEMPT" ? 0 : Math.round(ratePercent * 100);
     const slab = await prisma.taxSlab.create({
       data: {
+        tenantId: session.tenantId,
         code,
         name,
         scheme,
@@ -68,6 +82,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const { session, error } = await requireTenantSession(["OWNER", "ACCOUNTANT"]);
+  if (error) return error;
+
   try {
     const body = await req.json();
 
@@ -85,13 +102,14 @@ export async function PATCH(req: NextRequest) {
       }
 
       const targetSlab = await prisma.taxSlab.findUnique({ where: { id: toSlabId } });
-      if (!targetSlab) {
+      if (!targetSlab || targetSlab.tenantId !== session.tenantId) {
         return jsonError("Target tax slab not found.", 404);
       }
 
       const effectiveRateBps = targetSlab.scheme === "EXEMPT" ? 0 : targetSlab.rateBps;
       const result = await prisma.itemMaster.updateMany({
         where: {
+          tenantId: session.tenantId,
           taxSlabId: fromSlabId,
           ...(itemType ? { itemType } : {}),
         },
@@ -111,7 +129,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     const existing = await prisma.taxSlab.findUnique({ where: { id } });
-    if (!existing) {
+    if (!existing || existing.tenantId !== session.tenantId) {
       return jsonError("Tax slab not found.", 404);
     }
 
@@ -160,6 +178,9 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const { session, error } = await requireTenantSession(["OWNER", "ACCOUNTANT"]);
+  if (error) return error;
+
   try {
     let id = req.nextUrl.searchParams.get("id")?.trim() ?? "";
     if (!id) {
@@ -186,7 +207,7 @@ export async function DELETE(req: NextRequest) {
         },
       },
     });
-    if (!existing) {
+    if (!existing || existing.tenantId !== session.tenantId) {
       return jsonError("Tax slab not found.", 404);
     }
     if (existing.isSystem) {

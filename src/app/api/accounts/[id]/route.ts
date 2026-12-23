@@ -1,12 +1,16 @@
 import { NextRequest } from "next/server";
 import { AccountSubGroup, AccountType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { session, error } = await requireTenantSession(["OWNER", "ACCOUNTANT"]);
+  if (error) return error;
+
   try {
     const { id } = await params;
     const existing = await prisma.ledgerAccount.findUnique({
@@ -20,7 +24,7 @@ export async function PATCH(
         },
       },
     });
-    if (!existing) {
+    if (!existing || existing.tenantId !== session.tenantId) {
       return jsonError("Account not found.", 404);
     }
     if (existing.isSystem || existing.isPartyControl) {
@@ -77,6 +81,9 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { session, error } = await requireTenantSession(["OWNER", "ACCOUNTANT"]);
+  if (error) return error;
+
   try {
     const { id } = await params;
     const existing = await prisma.ledgerAccount.findUnique({
@@ -90,7 +97,7 @@ export async function DELETE(
         },
       },
     });
-    if (!existing) {
+    if (!existing || existing.tenantId !== session.tenantId) {
       return jsonError("Account not found.", 404);
     }
     if (existing.isSystem || existing.isPartyControl) {

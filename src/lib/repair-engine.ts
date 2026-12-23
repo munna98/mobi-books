@@ -4,6 +4,7 @@ import { postVoucher } from "./voucher-engine";
 import { postSalesInvoice } from "./sales-engine";
 
 export interface CreateRepairJobInput {
+  tenantId: string;
   customerId?: string;
   customerName: string;
   customerPhone: string;
@@ -14,6 +15,7 @@ export interface CreateRepairJobInput {
 }
 
 export interface ConsumeRepairPartInput {
+  tenantId: string;
   jobCardId: string;
   itemMasterId: string;
   quantity: number;
@@ -21,6 +23,7 @@ export interface ConsumeRepairPartInput {
 }
 
 export interface DeliverRepairJobInput {
+  tenantId: string;
   jobCardId: string;
   voucherDate: Date;
   serviceChargePaise: bigint; // GST-inclusive service bill amount
@@ -31,6 +34,7 @@ export interface DeliverRepairJobInput {
 }
 
 export interface AddRefurbCostInput {
+  tenantId: string;
   phoneUnitId: string;
   voucherDate: Date;
   mode: "CASH_BANK" | "STOCK_PART";
@@ -43,9 +47,12 @@ export interface AddRefurbCostInput {
 
 async function getAccountByCode(
   tx: Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0],
+  tenantId: string,
   code: string
 ) {
-  const acc = await tx.ledgerAccount.findUnique({ where: { code } });
+  const acc = await tx.ledgerAccount.findUnique({
+    where: { tenantId_code: { tenantId, code } },
+  });
   if (!acc) throw new Error(`System account ${code} not found.`);
   return acc;
 }
@@ -61,11 +68,14 @@ export async function createRepairJobCard(
     throw new Error("Device model and issue description are required.");
   }
 
-  const count = await client.repairJobCard.count();
+  const count = await client.repairJobCard.count({
+    where: { tenantId: input.tenantId },
+  });
   const jobNumber = `JOB-${String(count + 1).padStart(4, "0")}`;
 
   return client.repairJobCard.create({
     data: {
+      tenantId: input.tenantId,
       jobNumber,
       customerId: input.customerId || null,
       customerName: input.customerName.trim(),
@@ -80,6 +90,7 @@ export async function createRepairJobCard(
 }
 
 export async function updateRepairStatus(
+  tenantId: string,
   jobCardId: string,
   nextStatus: RepairStatus,
   client: PrismaClient = prisma
@@ -88,7 +99,7 @@ export async function updateRepairStatus(
     throw new Error("Use deliverRepairJobCard() to mark DELIVERED and post service invoice.");
   }
   const job = await client.repairJobCard.findUnique({ where: { id: jobCardId } });
-  if (!job) throw new Error("Repair job card not found.");
+  if (!job || job.tenantId !== tenantId) throw new Error("Repair job card not found.");
   if (job.status === "DELIVERED") {
     throw new Error("Delivered job cards cannot be moved back.");
   }
@@ -106,13 +117,13 @@ export async function consumeRepairPart(
 
   return client.$transaction(async (tx) => {
     const job = await tx.repairJobCard.findUnique({ where: { id: input.jobCardId } });
-    if (!job) throw new Error("Repair job card not found.");
+    if (!job || job.tenantId !== input.tenantId) throw new Error("Repair job card not found.");
     if (job.status === "DELIVERED") {
       throw new Error("Cannot consume parts on an already delivered job card.");
     }
 
     const item = await tx.itemMaster.findUnique({ where: { id: input.itemMasterId } });
-    if (!item || item.itemType !== "ACCESSORY") {
+    if (!item || item.tenantId !== input.tenantId || item.itemType !== "ACCESSORY") {
       throw new Error("Repair part must be an ACCESSORY stock item.");
     }
     if (item.stockQty < input.quantity) {
@@ -125,11 +136,12 @@ export async function consumeRepairPart(
     const unitCostPaise = item.avgCostPaise;
     const totalCostPaise = unitCostPaise * BigInt(input.quantity);
 
-    const partsConsumedAcc = await getAccountByCode(tx, "5004");
-    const accessoryStockAcc = await getAccountByCode(tx, "1203");
+    const partsConsumedAcc = await getAccountByCode(tx, input.tenantId, "5004");
+    const accessoryStockAcc = await getAccountByCode(tx, input.tenantId, "1203");
 
     const voucher = await postVoucher(
       {
+        tenantId: input.tenantId,
         voucherType: "JOURNAL",
         voucherDate: input.voucherDate,
         referenceNo: job.jobNumber,
@@ -157,6 +169,7 @@ export async function consumeRepairPart(
 
     await tx.stockMovement.create({
       data: {
+        tenantId: input.tenantId,
         voucherId: voucher.id,
         itemMasterId: item.id,
         itemType: "ACCESSORY",
@@ -168,6 +181,7 @@ export async function consumeRepairPart(
 
     const usage = await tx.repairPartUsage.create({
       data: {
+        tenantId: input.tenantId,
         jobCardId: job.id,
         itemMasterId: item.id,
         voucherId: voucher.id,
@@ -197,7 +211,7 @@ export async function deliverRepairJobCard(
   }
 
   const job = await client.repairJobCard.findUnique({ where: { id: input.jobCardId } });
-  if (!job) throw new Error("Repair job card not found.");
+  if (!job || job.tenantId !== input.tenantId) throw new Error("Repair job card not found.");
   if (job.status === "DELIVERED") {
     throw new Error("Job card is already delivered.");
   }
@@ -208,11 +222,16 @@ export async function deliverRepairJobCard(
 
   let serviceItemId = input.serviceItemMasterId;
   if (!serviceItemId) {
-    let svc = await client.itemMaster.findFirst({ where: { itemType: "SERVICE" } });
+    let svc = await client.itemMaster.findFirst({
+      where: { tenantId: input.tenantId, itemType: "SERVICE" },
+    });
     if (!svc) {
-      const defaultSlab = await client.taxSlab.findUnique({ where: { code: "GST_18" } });
+      const defaultSlab = await client.taxSlab.findUnique({
+        where: { tenantId_code: { tenantId: input.tenantId, code: "GST_18" } },
+      });
       svc = await client.itemMaster.create({
         data: {
+          tenantId: input.tenantId,
           name: "Mobile Repair Service",
           itemType: "SERVICE",
           hsnSacCode: "9987",
@@ -226,6 +245,7 @@ export async function deliverRepairJobCard(
 
   const saleVoucher = await postSalesInvoice(
     {
+      tenantId: input.tenantId,
       invoiceType: "SERVICE",
       voucherDate: input.voucherDate,
       customerId: job.customerId ?? undefined,
@@ -274,7 +294,7 @@ export async function addUsedPhoneRefurbCost(
 
   return client.$transaction(async (tx) => {
     const unit = await tx.phoneUnit.findUnique({ where: { id: input.phoneUnitId } });
-    if (!unit) throw new Error("Phone unit not found.");
+    if (!unit || unit.tenantId !== input.tenantId) throw new Error("Phone unit not found.");
     if (unit.itemType !== "USED_PHONE") {
       throw new Error("Refurb cost can only be added to USED_PHONE units.");
     }
@@ -282,7 +302,7 @@ export async function addUsedPhoneRefurbCost(
       throw new Error(`Phone IMEI ${unit.imei} is ${unit.status}, not IN_STOCK.`);
     }
 
-    const usedStockAcc = await getAccountByCode(tx, "1202");
+    const usedStockAcc = await getAccountByCode(tx, input.tenantId, "1202");
     let costPaise = input.costPaise ?? 0n;
     let partQty = 0;
 
@@ -291,7 +311,7 @@ export async function addUsedPhoneRefurbCost(
         throw new Error("Part item and positive quantity are required.");
       }
       const part = await tx.itemMaster.findUnique({ where: { id: input.partItemId } });
-      if (!part || part.itemType !== "ACCESSORY") {
+      if (!part || part.tenantId !== input.tenantId || part.itemType !== "ACCESSORY") {
         throw new Error("Refurb part must be an ACCESSORY item.");
       }
       if (part.stockQty < input.partQuantity) {
@@ -303,9 +323,10 @@ export async function addUsedPhoneRefurbCost(
       partQty = input.partQuantity;
       costPaise = part.avgCostPaise * BigInt(partQty);
 
-      const accessoryStockAcc = await getAccountByCode(tx, "1203");
+      const accessoryStockAcc = await getAccountByCode(tx, input.tenantId, "1203");
       const voucher = await postVoucher(
         {
+          tenantId: input.tenantId,
           voucherType: "JOURNAL",
           voucherDate: input.voucherDate,
           narration: `Refurb (${unit.imei}): ${input.description}`,
@@ -324,6 +345,7 @@ export async function addUsedPhoneRefurbCost(
 
       await tx.stockMovement.create({
         data: {
+          tenantId: input.tenantId,
           voucherId: voucher.id,
           itemMasterId: part.id,
           itemType: "ACCESSORY",
@@ -340,6 +362,7 @@ export async function addUsedPhoneRefurbCost(
 
       const entry = await tx.refurbEntry.create({
         data: {
+          tenantId: input.tenantId,
           phoneUnitId: unit.id,
           voucherId: voucher.id,
           partItemId: part.id,
@@ -356,6 +379,7 @@ export async function addUsedPhoneRefurbCost(
       }
       const voucher = await postVoucher(
         {
+          tenantId: input.tenantId,
           voucherType: "PAYMENT",
           voucherDate: input.voucherDate,
           narration: `Refurb (${unit.imei}): ${input.description}`,
@@ -374,6 +398,7 @@ export async function addUsedPhoneRefurbCost(
 
       const entry = await tx.refurbEntry.create({
         data: {
+          tenantId: input.tenantId,
           phoneUnitId: unit.id,
           voucherId: voucher.id,
           costPaise,

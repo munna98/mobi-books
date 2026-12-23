@@ -1,7 +1,8 @@
 import { ItemType, PrismaClient } from "@prisma/client";
 import { prisma } from "./prisma";
 import { postVoucher, LedgerLineInput } from "./voucher-engine";
-import { SHOP_STATE_CODE, resolveItemTaxFromData, splitNormalGst } from "./shop-config";
+import { resolveItemTaxFromData, splitNormalGst } from "./shop-config";
+import { getTenantConfig } from "./tenant";
 
 export interface SupplierPurchaseLineInput {
   itemMasterId: string;
@@ -13,6 +14,7 @@ export interface SupplierPurchaseLineInput {
 }
 
 export interface SupplierPurchaseInput {
+  tenantId: string;
   voucherDate: Date;
   supplierId: string;
   paymentMode: "CREDIT" | "CASH_BANK";
@@ -32,6 +34,7 @@ export interface WalkInUsedPhoneLine {
 }
 
 export interface WalkInUsedPhoneInput {
+  tenantId: string;
   voucherDate: Date;
   // Single-phone fields (optional if `phones` array is provided)
   itemMasterId?: string;
@@ -61,6 +64,7 @@ export interface DebitNoteLineInput {
 }
 
 export interface DebitNoteInput {
+  tenantId: string;
   voucherDate: Date;
   supplierId: string;
   settlementMode: "PARTY" | "CASH_BANK";
@@ -71,8 +75,14 @@ export interface DebitNoteInput {
   lines: DebitNoteLineInput[];
 }
 
-async function getAccountByCode(tx: Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0], code: string) {
-  const acc = await tx.ledgerAccount.findUnique({ where: { code } });
+async function getAccountByCode(
+  tx: Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0],
+  tenantId: string,
+  code: string
+) {
+  const acc = await tx.ledgerAccount.findUnique({
+    where: { tenantId_code: { tenantId, code } },
+  });
   if (!acc) throw new Error(`System account ${code} not found.`);
   return acc;
 }
@@ -89,16 +99,19 @@ export async function postSupplierPurchase(
     const supplier = await tx.party.findUnique({
       where: { id: input.supplierId },
     });
-    if (!supplier) throw new Error("Supplier not found.");
+    if (!supplier || supplier.tenantId !== input.tenantId) {
+      throw new Error("Supplier not found.");
+    }
 
-    const isInterState = supplier.stateCode !== SHOP_STATE_CODE;
+    const tenantConfig = await getTenantConfig(input.tenantId, tx as unknown as PrismaClient);
+    const isInterState = supplier.stateCode !== tenantConfig.stateCode;
 
-    const newPhoneStockAcc = await getAccountByCode(tx, "1201");
-    const usedPhoneStockAcc = await getAccountByCode(tx, "1202");
-    const accessoryStockAcc = await getAccountByCode(tx, "1203");
-    const inputCgstAcc = await getAccountByCode(tx, "1301");
-    const inputSgstAcc = await getAccountByCode(tx, "1302");
-    const inputIgstAcc = await getAccountByCode(tx, "1303");
+    const newPhoneStockAcc = await getAccountByCode(tx, input.tenantId, "1201");
+    const usedPhoneStockAcc = await getAccountByCode(tx, input.tenantId, "1202");
+    const accessoryStockAcc = await getAccountByCode(tx, input.tenantId, "1203");
+    const inputCgstAcc = await getAccountByCode(tx, input.tenantId, "1301");
+    const inputSgstAcc = await getAccountByCode(tx, input.tenantId, "1302");
+    const inputIgstAcc = await getAccountByCode(tx, input.tenantId, "1303");
 
     let newPhoneTotal = 0n;
     let usedPhoneTotal = 0n;
@@ -130,7 +143,9 @@ export async function postSupplierPurchase(
         where: { id: line.itemMasterId },
         include: { taxSlab: true },
       });
-      if (!item) throw new Error(`Item ${line.itemMasterId} not found.`);
+      if (!item || item.tenantId !== input.tenantId) {
+        throw new Error(`Item ${line.itemMasterId} not found.`);
+      }
       if (
         item.itemType !== "NEW_PHONE" &&
         item.itemType !== "USED_PHONE" &&
@@ -156,9 +171,11 @@ export async function postSupplierPurchase(
 
       const taxablePaise = line.unitPricePaise * BigInt(line.quantity);
       const resolvedTax = resolveItemTaxFromData(item);
-      // Used phones never claim Input GST credit
+      // Used phones and non-GST (unregistered) tenants never claim Input GST credit
       const effectiveGstBps =
-        item.itemType === "USED_PHONE" || resolvedTax.scheme === "EXEMPT"
+        !tenantConfig.isGstRegistered ||
+        item.itemType === "USED_PHONE" ||
+        resolvedTax.scheme === "EXEMPT"
           ? 0
           : resolvedTax.rateBps;
       const gst = splitNormalGst(taxablePaise, effectiveGstBps, isInterState);
@@ -182,7 +199,11 @@ export async function postSupplierPurchase(
         quantity: line.quantity,
         unitPricePaise: line.unitPricePaise,
         taxablePaise,
-        taxSlabId: item.itemType === "USED_PHONE" ? (item.taxSlab?.id ?? null) : resolvedTax.taxSlabId,
+        taxSlabId: !tenantConfig.isGstRegistered
+          ? null
+          : item.itemType === "USED_PHONE"
+            ? (item.taxSlab?.id ?? null)
+            : resolvedTax.taxSlabId,
         gstRateBps: effectiveGstBps,
         cgstPaise: gst.cgstPaise,
         sgstPaise: gst.sgstPaise,
@@ -261,6 +282,7 @@ export async function postSupplierPurchase(
 
     const voucher = await postVoucher(
       {
+        tenantId: input.tenantId,
         voucherType: "PURCHASE",
         voucherDate: input.voucherDate,
         partyId: supplier.id,
@@ -274,6 +296,7 @@ export async function postSupplierPurchase(
     for (const pl of preparedLines) {
       await tx.purchaseLine.create({
         data: {
+          tenantId: input.tenantId,
           voucherId: voucher.id,
           itemMasterId: pl.itemMasterId,
           itemType: pl.itemType,
@@ -294,6 +317,7 @@ export async function postSupplierPurchase(
       if ((pl.itemType === "NEW_PHONE" || pl.itemType === "USED_PHONE") && pl.imei) {
         const phoneUnit = await tx.phoneUnit.create({
           data: {
+            tenantId: input.tenantId,
             imei: pl.imei,
             imei2: pl.imei2 ?? null,
             color: pl.color || null,
@@ -306,6 +330,7 @@ export async function postSupplierPurchase(
         });
         await tx.stockMovement.create({
           data: {
+            tenantId: input.tenantId,
             voucherId: voucher.id,
             itemMasterId: pl.itemMasterId,
             phoneUnitId: phoneUnit.id,
@@ -333,6 +358,7 @@ export async function postSupplierPurchase(
         });
         await tx.stockMovement.create({
           data: {
+            tenantId: input.tenantId,
             voucherId: voucher.id,
             itemMasterId: pl.itemMasterId,
             itemType: "ACCESSORY",
@@ -392,7 +418,7 @@ export async function postWalkInUsedPhonePurchase(
   }
 
   return client.$transaction(async (tx) => {
-    const usedStockAcc = await getAccountByCode(tx, "1202");
+    const usedStockAcc = await getAccountByCode(tx, input.tenantId, "1202");
 
     const itemMap = new Map<string, { id: string; name: string }>();
     for (const p of phones) {
@@ -400,7 +426,7 @@ export async function postWalkInUsedPhonePurchase(
         const item = await tx.itemMaster.findUnique({
           where: { id: p.itemMasterId },
         });
-        if (!item || item.itemType !== "USED_PHONE") {
+        if (!item || item.tenantId !== input.tenantId || item.itemType !== "USED_PHONE") {
           throw new Error("Selected item must be of type USED_PHONE.");
         }
         itemMap.set(p.itemMasterId, { id: item.id, name: item.name });
@@ -410,6 +436,7 @@ export async function postWalkInUsedPhonePurchase(
     // NO Input GST posted on used phone purchase
     const voucher = await postVoucher(
       {
+        tenantId: input.tenantId,
         voucherType: "PURCHASE",
         voucherDate: input.voucherDate,
         narration:
@@ -433,6 +460,7 @@ export async function postWalkInUsedPhonePurchase(
 
     await tx.walkInSellerDetail.create({
       data: {
+        tenantId: input.tenantId,
         voucherId: voucher.id,
         sellerName: input.sellerName.trim(),
         sellerPhone: input.sellerPhone.trim(),
@@ -449,6 +477,7 @@ export async function postWalkInUsedPhonePurchase(
 
       await tx.purchaseLine.create({
         data: {
+          tenantId: input.tenantId,
           voucherId: voucher.id,
           itemMasterId: item.id,
           itemType: "USED_PHONE",
@@ -467,6 +496,7 @@ export async function postWalkInUsedPhonePurchase(
 
       const phoneUnit = await tx.phoneUnit.create({
         data: {
+          tenantId: input.tenantId,
           imei,
           imei2: p.imei2?.trim() || null,
           color: p.color?.trim() || null,
@@ -481,6 +511,7 @@ export async function postWalkInUsedPhonePurchase(
 
       await tx.stockMovement.create({
         data: {
+          tenantId: input.tenantId,
           voucherId: voucher.id,
           itemMasterId: item.id,
           phoneUnitId: phoneUnit.id,
@@ -508,16 +539,19 @@ export async function postDebitNote(
     const supplier = await tx.party.findUnique({
       where: { id: input.supplierId },
     });
-    if (!supplier) throw new Error("Supplier not found.");
+    if (!supplier || supplier.tenantId !== input.tenantId) {
+      throw new Error("Supplier not found.");
+    }
 
-    const isInterState = supplier.stateCode !== SHOP_STATE_CODE;
+    const tenantConfig = await getTenantConfig(input.tenantId, tx as unknown as PrismaClient);
+    const isInterState = supplier.stateCode !== tenantConfig.stateCode;
 
-    const newPhoneStockAcc = await getAccountByCode(tx, "1201");
-    const usedPhoneStockAcc = await getAccountByCode(tx, "1202");
-    const accessoryStockAcc = await getAccountByCode(tx, "1203");
-    const inputCgstAcc = await getAccountByCode(tx, "1301");
-    const inputSgstAcc = await getAccountByCode(tx, "1302");
-    const inputIgstAcc = await getAccountByCode(tx, "1303");
+    const newPhoneStockAcc = await getAccountByCode(tx, input.tenantId, "1201");
+    const usedPhoneStockAcc = await getAccountByCode(tx, input.tenantId, "1202");
+    const accessoryStockAcc = await getAccountByCode(tx, input.tenantId, "1203");
+    const inputCgstAcc = await getAccountByCode(tx, input.tenantId, "1301");
+    const inputSgstAcc = await getAccountByCode(tx, input.tenantId, "1302");
+    const inputIgstAcc = await getAccountByCode(tx, input.tenantId, "1303");
 
     let newPhoneTotal = 0n;
     let usedPhoneTotal = 0n;
@@ -533,15 +567,21 @@ export async function postDebitNote(
         where: { id: line.itemMasterId },
         include: { taxSlab: true },
       });
-      if (!item) throw new Error("Item not found.");
+      if (!item || item.tenantId !== input.tenantId) throw new Error("Item not found.");
 
       const taxablePaise = line.unitPricePaise * BigInt(line.quantity);
-      const gst = splitNormalGst(taxablePaise, line.gstRateBps, isInterState);
+      const effectiveGstBps = tenantConfig.isGstRegistered ? line.gstRateBps : 0;
+      const gst = splitNormalGst(taxablePaise, effectiveGstBps, isInterState);
 
       if (item.itemType === "NEW_PHONE") {
         if (!line.imei) throw new Error("IMEI is required to return a phone.");
         const unit = await tx.phoneUnit.findUnique({
-          where: { imei: line.imei.trim() },
+          where: {
+            tenantId_imei: {
+              tenantId: input.tenantId,
+              imei: line.imei.trim(),
+            },
+          },
         });
         if (!unit) throw new Error(`IMEI ${line.imei} not found.`);
         if (unit.status !== "IN_STOCK") {
@@ -555,6 +595,7 @@ export async function postDebitNote(
           });
           await tx.stockMovement.create({
             data: {
+              tenantId: input.tenantId,
               voucherId: "__VOUCHER_ID__",
               itemMasterId: item.id,
               phoneUnitId: unit.id,
@@ -577,6 +618,7 @@ export async function postDebitNote(
           });
           await tx.stockMovement.create({
             data: {
+              tenantId: input.tenantId,
               voucherId: "__VOUCHER_ID__",
               itemMasterId: item.id,
               itemType: "ACCESSORY",
@@ -655,6 +697,7 @@ export async function postDebitNote(
 
     const voucher = await postVoucher(
       {
+        tenantId: input.tenantId,
         voucherType: "DEBIT_NOTE",
         voucherDate: input.voucherDate,
         partyId: supplier.id,
@@ -684,7 +727,12 @@ export async function postDebitNote(
       const taxablePaise = line.unitPricePaise * BigInt(line.quantity);
       if (item.itemType === "NEW_PHONE" && line.imei) {
         const unit = await tx.phoneUnit.findUniqueOrThrow({
-          where: { imei: line.imei.trim() },
+          where: {
+            tenantId_imei: {
+              tenantId: input.tenantId,
+              imei: line.imei.trim(),
+            },
+          },
         });
         await tx.phoneUnit.update({
           where: { id: unit.id },
@@ -692,6 +740,7 @@ export async function postDebitNote(
         });
         await tx.stockMovement.create({
           data: {
+            tenantId: input.tenantId,
             voucherId: voucher.id,
             itemMasterId: item.id,
             phoneUnitId: unit.id,
@@ -708,6 +757,7 @@ export async function postDebitNote(
         });
         await tx.stockMovement.create({
           data: {
+            tenantId: input.tenantId,
             voucherId: voucher.id,
             itemMasterId: item.id,
             itemType: "ACCESSORY",

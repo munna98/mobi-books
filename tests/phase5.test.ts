@@ -18,12 +18,17 @@ import {
 } from "../src/lib/business-reports";
 
 const prisma = new PrismaClient();
+let tenantId = "";
 
 test.before(async () => {
   await prisma.$executeRawUnsafe(
-    `TRUNCATE TABLE refurb_entries, repair_part_usages, repair_job_cards, emi_records, exchange_trade_ins, sale_lines, stock_movements, walk_in_seller_details, purchase_lines, phone_units, item_masters, bill_allocations, ledger_entries, vouchers, voucher_sequences, parties RESTART IDENTITY CASCADE`
+    `TRUNCATE TABLE refurb_entries, repair_part_usages, repair_job_cards, emi_records, exchange_trade_ins, sale_lines, stock_movements, walk_in_seller_details, purchase_lines, phone_units, item_masters, bill_allocations, ledger_entries, vouchers, voucher_sequences, parties, ledger_accounts, users, tenants RESTART IDENTITY CASCADE`
   );
-  await seedChartOfAccounts(prisma);
+  const tenant = await prisma.tenant.create({
+    data: { name: "Mobi Home", slug: "mobi-home", stateCode: "32", gstin: "32AABCM1234A1Z5" },
+  });
+  tenantId = tenant.id;
+  await seedChartOfAccounts(prisma, tenantId);
 });
 
 test.after(async () => {
@@ -31,27 +36,28 @@ test.after(async () => {
 });
 
 test("Phase 5 Reports: Sales by item_type, Margin per IMEI, Stock ageing, Outstanding, P&L/BS, GSTR-1/3B", async () => {
-  const creditors = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "2001" } });
-  const debtors = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1101" } });
-  const cashAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { code: "1001" } });
+  const creditors = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "2001" } } });
+  const debtors = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1101" } } });
+  const cashAcc = await prisma.ledgerAccount.findUniqueOrThrow({ where: { tenantId_code: { tenantId, code: "1001" } } });
 
   const supplier = await prisma.party.create({
-    data: { name: "Dist MH", partyType: "SUPPLIER", stateCode: "27", accountId: creditors.id },
+    data: { tenantId, name: "Dist MH", partyType: "SUPPLIER", stateCode: "27", accountId: creditors.id },
   });
   const customer = await prisma.party.create({
-    data: { name: "Credit Customer", partyType: "CUSTOMER", stateCode: "27", accountId: debtors.id },
+    data: { tenantId, name: "Credit Customer", partyType: "CUSTOMER", stateCode: "27", accountId: debtors.id },
   });
 
   const newPhone = await prisma.itemMaster.create({
-    data: { name: "OnePlus 12", itemType: "NEW_PHONE", gstRateBps: 1800 },
+    data: { tenantId, name: "OnePlus 12", itemType: "NEW_PHONE", gstRateBps: 1800 },
   });
   const usedPhone = await prisma.itemMaster.create({
-    data: { name: "Used iPhone 12", itemType: "USED_PHONE", gstRateBps: 0 },
+    data: { tenantId, name: "Used iPhone 12", itemType: "USED_PHONE", gstRateBps: 0 },
   });
 
   // 1. Purchase 2 new phones (one sold, one remains in stock for ageing)
   await postSupplierPurchase(
     {
+      tenantId,
       voucherDate: new Date("2026-01-15T00:00:00.000Z"),
       supplierId: supplier.id,
       paymentMode: "CREDIT",
@@ -66,6 +72,7 @@ test("Phase 5 Reports: Sales by item_type, Margin per IMEI, Stock ageing, Outsta
   // 2. Credit sale of 1 new phone
   await postSalesInvoice(
     {
+      tenantId,
       invoiceType: "NORMAL_GST",
       voucherDate: new Date("2026-04-01T00:00:00.000Z"),
       customerId: customer.id,
@@ -80,6 +87,7 @@ test("Phase 5 Reports: Sales by item_type, Margin per IMEI, Stock ageing, Outsta
   // 3. Used phone bought at 8,000, sold at 10,000
   await postWalkInUsedPhonePurchase(
     {
+      tenantId,
       voucherDate: new Date("2026-04-02T00:00:00.000Z"),
       itemMasterId: usedPhone.id,
       imei: "352000000000001",
@@ -96,6 +104,7 @@ test("Phase 5 Reports: Sales by item_type, Margin per IMEI, Stock ageing, Outsta
 
   await postSalesInvoice(
     {
+      tenantId,
       invoiceType: "MARGIN_SCHEME",
       voucherDate: new Date("2026-04-03T00:00:00.000Z"),
       lines: [
@@ -107,7 +116,7 @@ test("Phase 5 Reports: Sales by item_type, Margin per IMEI, Stock ageing, Outsta
   );
 
   // Verify Sales by item_type
-  const salesByType = await getSalesByItemType(undefined, undefined, prisma);
+  const salesByType = await getSalesByItemType(tenantId, undefined, undefined, prisma);
   const newRow = salesByType.find((r) => r.itemType === "NEW_PHONE")!;
   const usedRow = salesByType.find((r) => r.itemType === "USED_PHONE")!;
   assert.equal(newRow.qty, 1);
@@ -116,27 +125,27 @@ test("Phase 5 Reports: Sales by item_type, Margin per IMEI, Stock ageing, Outsta
   assert.equal(usedRow.grossPaise, 1000000n);
 
   // Verify Used Phone Margin per IMEI
-  const margins = await getUsedPhoneMarginReport(prisma);
+  const margins = await getUsedPhoneMarginReport(tenantId, prisma);
   assert.equal(margins.length, 1);
   assert.equal(margins[0].marginPaise, 200000n);
   assert.equal(margins[0].gstPaise, 30508n);
 
   // Verify Stock Ageing (2026-01-15 to 2026-04-10 = 85 days -> "61-90")
-  const stock = await getStockReport(new Date("2026-04-10T00:00:00.000Z"), prisma);
+  const stock = await getStockReport(tenantId, new Date("2026-04-10T00:00:00.000Z"), prisma);
   assert.equal(stock.phoneRows.length, 1);
   assert.equal(stock.phoneRows[0].ageBucket, "61-90");
 
   // Verify Outstanding Receivables & Payables
-  const outstanding = await getOutstandingReport(new Date("2026-04-10T00:00:00.000Z"), prisma);
+  const outstanding = await getOutstandingReport(tenantId, new Date("2026-04-10T00:00:00.000Z"), prisma);
   assert.equal(outstanding.receivables.length, 1);
   assert.equal(outstanding.payables.length, 1);
 
   // Verify Balance Sheet balances to 0
-  const financials = await getPnlAndBalanceSheet(prisma);
+  const financials = await getPnlAndBalanceSheet(tenantId, prisma);
   assert.equal(financials.balanceSheet.differencePaise, 0n);
 
   // Verify GSTR-1 / GSTR-3B separates Margin Scheme
-  const gst = await getGstSummary(undefined, undefined, prisma);
+  const gst = await getGstSummary(tenantId, undefined, undefined, prisma);
   assert.equal(gst.gstr1.marginSchemeSeparate.count, 1);
   assert.equal(gst.gstr1.marginSchemeSeparate.grossPaise, 1000000n);
   assert.equal(gst.gstr1.b2c.taxablePaise, 5000000n);

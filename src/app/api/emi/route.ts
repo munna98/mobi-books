@@ -1,19 +1,25 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession } from "@/lib/auth";
 import { rupeesToPaise } from "@/lib/money";
 import { settleEmiReceivable } from "@/lib/sales-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function GET(req: NextRequest) {
+  const { session, error } = await requireTenantSession(["OWNER", "ACCOUNTANT"]);
+  if (error) return error;
+
   try {
     const settledParam = req.nextUrl.searchParams.get("settled");
     const records = await prisma.emiRecord.findMany({
-      where:
-        settledParam === "true"
+      where: {
+        tenantId: session.tenantId,
+        ...(settledParam === "true"
           ? { isSettled: true }
           : settledParam === "false"
           ? { isSettled: false }
-          : undefined,
+          : {}),
+      },
       include: {
         financeCompany: true,
         saleVoucher: { select: { voucherNumber: true, voucherDate: true } },
@@ -28,6 +34,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { session, error } = await requireTenantSession(["OWNER", "ACCOUNTANT"]);
+  if (error) return error;
+
   try {
     const body = await req.json();
     const voucherDate = new Date(`${String(body.voucherDate ?? "")}T00:00:00.000Z`);
@@ -36,6 +45,7 @@ export async function POST(req: NextRequest) {
     }
 
     const voucher = await settleEmiReceivable({
+      tenantId: session.tenantId,
       emiRecordId: String(body.emiRecordId ?? ""),
       voucherDate,
       bankAccountId: String(body.bankAccountId ?? ""),

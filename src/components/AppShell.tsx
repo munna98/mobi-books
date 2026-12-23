@@ -32,9 +32,11 @@ import {
   BarChart3,
   ChevronLeft,
   Download,
+  Building2,
+  LogOut,
 } from "lucide-react";
 
-type Role = "OWNER" | "ACCOUNTANT" | "COUNTER_STAFF";
+type Role = "SUPER_ADMIN" | "OWNER" | "ACCOUNTANT" | "COUNTER_STAFF";
 
 interface NavItem {
   href: string;
@@ -45,14 +47,20 @@ interface NavItem {
 
 const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
+    label: "Platform",
+    items: [
+      { href: "/admin", label: "Manage Clients", icon: Building2, roles: ["SUPER_ADMIN"] },
+    ],
+  },
+  {
     label: "Daily Counter",
     items: [
-      { href: "/", label: "Home", icon: Home },
-      { href: "/sales/new", label: "Sale", icon: Receipt },
-      { href: "/purchases/new", label: "Buy Stock", icon: ShoppingBag },
-      { href: "/repairs", label: "Repair Jobs", icon: Wrench },
-      { href: "/vouchers/receipt", label: "Money In", icon: ArrowDownLeft },
-      { href: "/vouchers/payment", label: "Money Out", icon: ArrowUpRight },
+      { href: "/", label: "Home", icon: Home, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+      { href: "/sales/new", label: "Sale", icon: Receipt, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+      { href: "/purchases/new", label: "Buy Stock", icon: ShoppingBag, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+      { href: "/repairs", label: "Repair Jobs", icon: Wrench, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+      { href: "/vouchers/receipt", label: "Money In", icon: ArrowDownLeft, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+      { href: "/vouchers/payment", label: "Money Out", icon: ArrowUpRight, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
     ],
   },
   {
@@ -103,6 +111,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
 
 const EXTRA_ROUTE_TITLES: Record<string, string> = {
   "/login": "Sign In",
+  "/admin": "Manage Clients",
   "/stock": "Phone Stock",
   "/owner": "Owner Dashboard",
 };
@@ -118,7 +127,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [user, setUser] = useState<{ name: string; role: Role } | null>(null);
+  const [user, setUser] = useState<{
+    name: string;
+    role: Role;
+    tenantName?: string | null;
+  } | null>(null);
   const { canInstall, triggerInstall } = usePwaInstall();
 
   const currentTitle = useMemo(() => {
@@ -133,17 +146,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       );
       if (prefix) return prefix.label;
     }
-    return "Mobi Home";
+    return "MobiBooks";
   }, [pathname]);
 
   useEffect(() => {
     fetch("/api/auth/me")
       .then((r) => r.json())
       .then((d) => {
-        if (d.user) setUser(d.user);
+        setUser(d.user ?? null);
       })
       .catch(() => {});
   }, [pathname]);
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setUser(null);
+    setMobileOpen(false);
+    router.push("/login");
+    router.refresh();
+  }
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -165,22 +186,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const renderNavContent = (isMobileSheet: boolean) => (
     <div className={isMobileSheet ? "space-y-5" : "space-y-5 pb-6"}>
       <div className="px-3 py-2.5 rounded-xl bg-sidebar-accent/50 border border-sidebar-border flex items-center justify-between text-xs">
-        <div>
-          <div className="font-semibold text-sidebar-foreground">
-            {user ? user.name : "Guest Mode"}
+        <div className="min-w-0">
+          <div className="font-semibold text-sidebar-foreground truncate">
+            {user ? user.name : "Not Signed In"}
           </div>
-          <div className="text-muted-foreground">
-            {user ? formatEnumLabel(user.role) : "Sign in for role lock"}
+          <div className="text-muted-foreground truncate">
+            {user
+              ? `${user.tenantName ? `${user.tenantName} · ` : ""}${formatEnumLabel(user.role)}`
+              : "Sign in to access your shop"}
           </div>
         </div>
-        <Link
-          href="/login"
-          onClick={() => setMobileOpen(false)}
-          className="text-sidebar-primary hover:underline flex items-center gap-1 font-medium py-1 px-2 rounded-lg active:scale-95 transition-transform"
-        >
-          <LogIn className="w-3.5 h-3.5" />
-          {user ? "Switch" : "Login"}
-        </Link>
+        <div className="flex items-center gap-1 shrink-0">
+          <Link
+            href="/login"
+            onClick={() => setMobileOpen(false)}
+            className="text-sidebar-primary hover:underline flex items-center gap-1 font-medium py-1 px-2 rounded-lg active:scale-95 transition-transform"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            {user ? "Switch" : "Login"}
+          </Link>
+          {user && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign Out"
+              className="text-muted-foreground hover:text-destructive p-1 rounded-lg"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {isMobileSheet && canInstall && (
@@ -194,7 +229,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <span className="flex items-center gap-2.5">
             <Download className="w-4 h-4 shrink-0" />
-            Install Mobi Home App
+            Install MobiBooks App
           </span>
           <span className="text-xs font-medium opacity-80">Add</span>
         </button>
@@ -257,7 +292,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-sidebar-primary text-sidebar-primary-foreground font-extrabold text-sm shadow-xs">
                 ₹
               </span>
-              <span>Mobi Home</span>
+              <span>{user?.tenantName || "MobiBooks"}</span>
             </Link>
           ) : (
             <div className="flex items-center gap-1 min-w-0">
@@ -303,8 +338,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ₹
           </span>
           <div>
-            <div className="font-bold text-base leading-tight tracking-tight">Mobi Home</div>
-            <div className="text-[11px] text-muted-foreground">Shop Billing &amp; Accounts</div>
+            <div className="font-bold text-base leading-tight tracking-tight">MobiBooks</div>
+            <div className="text-[11px] text-muted-foreground truncate max-w-[160px]">
+              {user?.tenantName || (user?.role === "SUPER_ADMIN" ? "Platform Admin" : "Shop Billing & Accounts")}
+            </div>
           </div>
         </div>
 

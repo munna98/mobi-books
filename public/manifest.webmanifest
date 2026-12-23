@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Mobi Home — Shop Billing & Accounts",
-  "short_name": "Mobi Home",
+  "name": "MobiBooks — Shop Billing & Accounts",
+  "short_name": "MobiBooks",
   "description": "Billing, inventory, GST & double-entry accounting for mobile phone shops",
   "start_url": "/",
   "scope": "/",

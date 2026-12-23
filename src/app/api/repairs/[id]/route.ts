@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { RepairStatus } from "@prisma/client";
+import { requireTenantSession } from "@/lib/auth";
 import { rupeesToPaise } from "@/lib/money";
 import {
   consumeRepairPart,
@@ -12,13 +13,16 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const { session, error } = await requireTenantSession();
+  if (error) return error;
+
   try {
     const { id } = await context.params;
     const body = await req.json();
     const action = String(body.action ?? "");
 
     if (action === "STATUS") {
-      const job = await updateRepairStatus(id, body.status as RepairStatus);
+      const job = await updateRepairStatus(session.tenantId, id, body.status as RepairStatus);
       return jsonOk({ job });
     }
 
@@ -28,6 +32,7 @@ export async function PATCH(
         return jsonError("Valid voucherDate is required.");
       }
       const res = await consumeRepairPart({
+        tenantId: session.tenantId,
         jobCardId: id,
         itemMasterId: String(body.itemMasterId ?? ""),
         quantity: Number(body.quantity ?? 1),
@@ -42,6 +47,7 @@ export async function PATCH(
         return jsonError("Valid voucherDate is required.");
       }
       const res = await deliverRepairJobCard({
+        tenantId: session.tenantId,
         jobCardId: id,
         voucherDate,
         serviceChargePaise: rupeesToPaise(String(body.serviceChargeRupees ?? "0")),
