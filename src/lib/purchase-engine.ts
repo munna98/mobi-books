@@ -371,7 +371,7 @@ export async function postSupplierPurchase(
     }
 
     return voucher;
-  });
+  }, { maxWait: 10_000, timeout: 30_000 });
 }
 
 export async function postWalkInUsedPhonePurchase(
@@ -524,7 +524,7 @@ export async function postWalkInUsedPhonePurchase(
     }
 
     return voucher;
-  });
+  }, { maxWait: 10_000, timeout: 30_000 });
 }
 
 export async function postDebitNote(
@@ -771,5 +771,5 @@ export async function postDebitNote(
 
     void actions;
     return voucher;
-  });
+  }, { maxWait: 10_000, timeout: 30_000 });
 }
