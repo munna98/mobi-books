@@ -5,12 +5,15 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { PhoneCatalogIconPicker } from "@/components/PhoneCatalogQuickPick";
 import {
-  PHONE_CATALOG_VARIANTS,
-  findCatalogVariant,
-} from "@/lib/phone-catalog";
-import { CheckCircle2, PackagePlus, Sparkles, X } from "lucide-react";
+  CheckCircle2,
+  Headphones,
+  PackagePlus,
+  RefreshCw,
+  Smartphone,
+  X,
+} from "lucide-react";
 
 export type QuickItemType = "NEW_PHONE" | "USED_PHONE" | "ACCESSORY";
 
@@ -52,6 +55,7 @@ const TYPE_META: Record<
     namePlaceholder: string;
     defaultHsn: string;
     defaultGstPercent: string;
+    Icon: typeof Smartphone;
   }
 > = {
   NEW_PHONE: {
@@ -60,6 +64,7 @@ const TYPE_META: Record<
     namePlaceholder: "e.g. iPhone 15 128GB Black",
     defaultHsn: "8517",
     defaultGstPercent: "18",
+    Icon: Smartphone,
   },
   USED_PHONE: {
     label: "Used Phone",
@@ -67,6 +72,7 @@ const TYPE_META: Record<
     namePlaceholder: "e.g. iPhone 13 128GB (Used)",
     defaultHsn: "8517",
     defaultGstPercent: "0",
+    Icon: RefreshCw,
   },
   ACCESSORY: {
     label: "Accessory",
@@ -74,6 +80,7 @@ const TYPE_META: Record<
     namePlaceholder: "e.g. Apple 20W USB-C Adapter",
     defaultHsn: "8504",
     defaultGstPercent: "18",
+    Icon: Headphones,
   },
 };
 
@@ -96,21 +103,23 @@ export function QuickCreateItemModal({
   buttonLabel = "New Master Product",
   onCreated,
 }: QuickCreateItemModalProps) {
-  const initialType = defaultItemType ?? allowedTypes[0] ?? "NEW_PHONE";
+  const initialType: QuickItemType | "" =
+    defaultItemType ?? (allowedTypes.length === 1 ? allowedTypes[0] : "");
 
   const [open, setOpen] = useState(false);
-  const [itemType, setItemType] = useState<QuickItemType>(initialType);
-  const [catalogKey, setCatalogKey] = useState("");
+  const [itemType, setItemType] = useState<QuickItemType | "">(initialType);
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
   const [model, setModel] = useState("");
   const [sku, setSku] = useState("");
   const [barcode, setBarcode] = useState("");
-  const [hsnSacCode, setHsnSacCode] = useState(TYPE_META[initialType].defaultHsn);
+  const [hsnSacCode, setHsnSacCode] = useState(
+    initialType ? TYPE_META[initialType].defaultHsn : ""
+  );
   const [slabs, setSlabs] = useState<TaxSlabOption[]>([]);
   const [taxSlabId, setTaxSlabId] = useState("");
   const [gstRatePercent, setGstRatePercent] = useState(
-    TYPE_META[initialType].defaultGstPercent
+    initialType ? TYPE_META[initialType].defaultGstPercent : "18"
   );
   const [defaultSaleRupees, setDefaultSaleRupees] = useState("");
   const [saving, setSaving] = useState(false);
@@ -124,7 +133,9 @@ export function QuickCreateItemModal({
         const list: TaxSlabOption[] = data.slabs ?? [];
         if (list.length > 0) {
           setSlabs(list);
-          setTaxSlabId((prev) => prev || pickDefaultSlabId(list, itemType));
+          if (itemType) {
+            setTaxSlabId((prev) => prev || pickDefaultSlabId(list, itemType));
+          }
         }
       })
       .catch(() => {
@@ -133,26 +144,6 @@ export function QuickCreateItemModal({
   }, [open, slabs.length, itemType]);
 
   const isPhoneType = itemType === "NEW_PHONE" || itemType === "USED_PHONE";
-
-  const catalogOptions = useMemo(() => {
-    if (!isPhoneType) return [];
-    const existingSet = new Set(
-      existingItems
-        .filter((i) => i.itemType === itemType)
-        .map((i) => i.name.trim().toLowerCase())
-    );
-    return PHONE_CATALOG_VARIANTS.map((v) => {
-      const targetName = itemType === "USED_PHONE" ? `${v.name} (Used)` : v.name;
-      const inShop =
-        existingSet.has(targetName.toLowerCase()) ||
-        existingSet.has(v.name.toLowerCase());
-      return {
-        value: v.key,
-        label: inShop ? `${v.name} ✓ In Shop` : v.name,
-        keywords: `${v.keywords} ${inShop ? "in shop" : ""}`,
-      };
-    });
-  }, [existingItems, isPhoneType, itemType]);
 
   const matchingExisting = useMemo(() => {
     const trimmed = name.trim().toLowerCase();
@@ -165,7 +156,6 @@ export function QuickCreateItemModal({
 
   function handleTypeChange(nextType: QuickItemType) {
     setItemType(nextType);
-    setCatalogKey("");
     setHsnSacCode(TYPE_META[nextType].defaultHsn);
     setGstRatePercent(TYPE_META[nextType].defaultGstPercent);
     if (slabs.length > 0) {
@@ -174,38 +164,28 @@ export function QuickCreateItemModal({
     setError(null);
   }
 
-  function handleCatalogSelect(key: string) {
-    setCatalogKey(key);
-    setError(null);
-    const variant = findCatalogVariant(key);
-    if (!variant) return;
-    const targetName =
-      itemType === "USED_PHONE" ? `${variant.name} (Used)` : variant.name;
-    setName(targetName);
-    setBrand(variant.brand);
-    setModel(variant.modelCode || variant.model);
-    setHsnSacCode("8517");
-  }
-
   function resetForm() {
     setItemType(initialType);
-    setCatalogKey("");
     setName("");
     setBrand("");
     setModel("");
     setSku("");
     setBarcode("");
-    setHsnSacCode(TYPE_META[initialType].defaultHsn);
-    setGstRatePercent(TYPE_META[initialType].defaultGstPercent);
-    if (slabs.length > 0) {
-      setTaxSlabId(pickDefaultSlabId(slabs, initialType));
-    }
+    setHsnSacCode(initialType ? TYPE_META[initialType].defaultHsn : "");
+    setGstRatePercent(
+      initialType ? TYPE_META[initialType].defaultGstPercent : "18"
+    );
+    setTaxSlabId(
+      initialType && slabs.length > 0
+        ? pickDefaultSlabId(slabs, initialType)
+        : ""
+    );
     setDefaultSaleRupees("");
     setError(null);
   }
 
   function handleUseExisting() {
-    if (!matchingExisting) return;
+    if (!matchingExisting || !itemType) return;
     onCreated(
       {
         id: matchingExisting.id,
@@ -223,6 +203,10 @@ export function QuickCreateItemModal({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     e.stopPropagation();
+    if (!itemType) {
+      setError("Please select a product type.");
+      return;
+    }
     if (!name.trim()) {
       setError("Product name is required.");
       return;
@@ -267,7 +251,7 @@ export function QuickCreateItemModal({
     }
   }
 
-  const meta = TYPE_META[itemType];
+  const meta = itemType ? TYPE_META[itemType] : null;
 
   return (
     <>
@@ -316,59 +300,68 @@ export function QuickCreateItemModal({
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-3.5">
+              <div className="space-y-3.5">
                 {allowedTypes.length > 1 && (
-                  <div>
-                    <Label className="text-xs">Product Type</Label>
-                    <div className="mt-1 grid grid-cols-3 gap-1.5">
-                      {allowedTypes.map((typeKey) => (
+                  <div
+                    className="grid w-full grid-cols-3 gap-2"
+                    role="group"
+                    aria-label="Product type"
+                  >
+                    {allowedTypes.map((typeKey) => {
+                      const { label, Icon } = TYPE_META[typeKey];
+                      const selected = itemType === typeKey;
+                      return (
                         <button
                           key={typeKey}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => handleTypeChange(typeKey)}
-                          className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                            itemType === typeKey
-                              ? "border-slate-900 bg-slate-900 text-white"
-                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-2.5 text-xs font-medium transition-colors ${
+                            selected
+                              ? "border-slate-900 bg-white text-slate-900 shadow-sm"
+                              : "border-transparent bg-slate-100 text-slate-500 hover:bg-slate-200"
                           }`}
                         >
-                          {TYPE_META[typeKey].label}
+                          <Icon className="h-3.5 w-3.5 shrink-0" />
+                          <span className="whitespace-nowrap">{label}</span>
                         </button>
-                      ))}
-                    </div>
+                      );
+                    })}
                   </div>
                 )}
 
-                {isPhoneType && (
-                  <div className="rounded-md border border-indigo-200 bg-indigo-50/60 p-2.5 space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-900">
-                      <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>
-                        Pick from Phone Catalog (optional · {PHONE_CATALOG_VARIANTS.length} models)
-                      </span>
-                    </div>
-                    <SearchableSelect
-                      className="h-9 bg-white"
-                      value={catalogKey}
-                      onValueChange={handleCatalogSelect}
-                      placeholder="Search catalog (e.g. iPhone 15 128GB, Galaxy S24)..."
-                      searchPlaceholder="Type brand, model, or storage..."
-                      emptyMessage="No catalog match — enter details below."
-                      options={catalogOptions}
-                    />
+                {!itemType || !meta ? (
+                  <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center text-sm text-slate-600">
+                    Select a product type above to continue.
                   </div>
-                )}
+                ) : (
+                  <form onSubmit={handleSubmit} className="space-y-3.5">
 
                 <div>
                   <Label className="text-xs">{meta.nameLabel}</Label>
-                  <Input
-                    autoFocus={!isPhoneType}
-                    className="h-9"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={meta.namePlaceholder}
-                    required
-                  />
+                  <div className="relative">
+                    <Input
+                      autoFocus
+                      className={isPhoneType ? "h-9 pr-9" : "h-9"}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder={meta.namePlaceholder}
+                      required
+                    />
+                    {isPhoneType && (
+                      <PhoneCatalogIconPicker
+                        itemType={itemType}
+                        existingItems={existingItems}
+                        onSelect={(variant, formattedName) => {
+                          setName(formattedName);
+                          setBrand(variant.brand);
+                          setModel(variant.modelCode || variant.model);
+                          setHsnSacCode("8517");
+                          setError(null);
+                        }}
+                      />
+                    )}
+                  </div>
                   {matchingExisting && (
                     <div className="mt-1.5 flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800">
                       <span className="flex items-center gap-1.5">
@@ -505,6 +498,8 @@ export function QuickCreateItemModal({
                   </Button>
                 </div>
               </form>
+                )}
+              </div>
             </div>
           </div>,
           document.body

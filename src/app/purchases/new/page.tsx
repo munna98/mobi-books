@@ -514,7 +514,6 @@ export default function NewPurchasePage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <QuickCreateItemModal
                       allowedTypes={["NEW_PHONE", "USED_PHONE", "ACCESSORY"]}
-                      defaultItemType="NEW_PHONE"
                       existingItems={items}
                       buttonLabel="New Master Product"
                       onCreated={(created, wasExisting) =>
