@@ -13,6 +13,55 @@ function parseDate(dateStr: string): Date {
   return d;
 }
 
+const voucherDetailInclude = {
+  party: {
+    select: {
+      id: true,
+      name: true,
+      partyType: true,
+      phone: true,
+      gstin: true,
+      stateCode: true,
+    },
+  },
+  ledgerEntries: {
+    include: {
+      account: { select: { id: true, code: true, name: true } },
+      party: { select: { id: true, name: true } },
+    },
+    orderBy: { id: "asc" as const },
+  },
+  purchaseLines: {
+    include: {
+      itemMaster: { select: { id: true, name: true, itemType: true } },
+      taxSlab: { select: { id: true, name: true, rateBps: true } },
+    },
+  },
+  saleLines: {
+    include: {
+      itemMaster: { select: { id: true, name: true, itemType: true } },
+      taxSlab: { select: { id: true, name: true, rateBps: true } },
+    },
+  },
+  purchasedPhones: {
+    include: {
+      itemMaster: { select: { id: true, name: true } },
+    },
+  },
+  soldPhones: {
+    include: {
+      itemMaster: { select: { id: true, name: true } },
+    },
+  },
+  exchangeTradeIns: true,
+  emiRecord: {
+    include: {
+      financeCompany: { select: { id: true, name: true } },
+    },
+  },
+  walkInSeller: true,
+};
+
 async function findVoucherByIdOrNumber(tenantId: string, idOrNumber: string) {
   const key = decodeURIComponent(idOrNumber).trim();
   if (!key) return null;
@@ -108,7 +157,7 @@ async function findVoucherByIdOrNumber(tenantId: string, idOrNumber: string) {
         })
       : Promise.resolve([]),
     isSaleSide
-      ? prisma.exchangeTradeIn.findMany({ where: { saleVoucherId: base.id } })
+      ? prisma.exchangeTradeIn.findMany({ where: { voucherId: base.id } })
       : Promise.resolve([]),
     isSaleSide
       ? prisma.emiRecord.findUnique({
