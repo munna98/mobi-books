@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 interface TenantUser {
   id: string;
@@ -382,19 +383,22 @@ export default function SuperAdminPage() {
                       </div>
                       <div>
                         <Label className="text-xs">Role</Label>
-                        <select
-                          className="w-full h-9 rounded-md border px-2 text-sm bg-background"
+                        <SearchableSelect
                           value={newRole}
-                          onChange={(e) =>
+                          onValueChange={(v) =>
                             setNewRole(
-                              e.target.value as "OWNER" | "ACCOUNTANT" | "COUNTER_STAFF"
+                              v as "OWNER" | "ACCOUNTANT" | "COUNTER_STAFF"
                             )
                           }
-                        >
-                          <option value="OWNER">OWNER</option>
-                          <option value="ACCOUNTANT">ACCOUNTANT</option>
-                          <option value="COUNTER_STAFF">COUNTER_STAFF</option>
-                        </select>
+                          options={[
+                            { value: "OWNER", label: "OWNER" },
+                            { value: "ACCOUNTANT", label: "ACCOUNTANT" },
+                            { value: "COUNTER_STAFF", label: "COUNTER_STAFF" },
+                          ]}
+                          clearable={false}
+                          minDropdownWidth={220}
+                          searchPlaceholder="Search role..."
+                        />
                       </div>
                       <div>
                         <Label className="text-xs">Password</Label>

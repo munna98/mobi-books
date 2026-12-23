@@ -6,13 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatEnumLabel } from "@/lib/utils";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
   TableBody,
@@ -109,7 +103,6 @@ export default function LedgerStatementPage() {
   }, [loadStatement]);
 
   const selectedAccount = accounts.find((a) => a.id === accountId);
-  const selectedParty = parties.find((p) => p.id === partyId);
 
   return (
     <div className="space-y-6">
@@ -125,52 +118,39 @@ export default function LedgerStatementPage() {
           <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
             <div className="md:col-span-2">
               <Label htmlFor="account">Ledger Account</Label>
-              <Select
+              <SearchableSelect
+                id="account"
                 value={accountId}
                 onValueChange={(v) => {
-                  setAccountId(v ?? "");
+                  setAccountId(v);
                   setPartyId("");
                 }}
-              >
-                <SelectTrigger id="account" className="w-full">
-                  <SelectValue placeholder="-- Select Account --">
-                    {selectedAccount
-                      ? `${selectedAccount.code} — ${selectedAccount.name}`
-                      : "-- Select Account --"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.code} — {a.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="-- Select Account --"
+                searchPlaceholder="Search account code or name..."
+                options={accounts.map((a) => ({
+                  value: a.id,
+                  label: `${a.code} — ${a.name}`,
+                }))}
+                clearable={false}
+              />
             </div>
             <div>
               <Label htmlFor="party">Party Filter</Label>
-              <Select
-                value={partyId || "__all__"}
+              <SearchableSelect
+                id="party"
+                value={partyId}
                 disabled={!selectedAccount?.isPartyControl}
-                onValueChange={(v) =>
-                  setPartyId(v === "__all__" || v == null ? "" : v)
-                }
-              >
-                <SelectTrigger id="party" className="w-full">
-                  <SelectValue>
-                    {selectedParty ? selectedParty.name : "All Parties"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">All Parties</SelectItem>
-                  {parties.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onValueChange={(v) => setPartyId(v)}
+                options={[
+                  { value: "", label: "All Parties" },
+                  ...parties.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                  })),
+                ]}
+                minDropdownWidth={260}
+                searchPlaceholder="Search party..."
+              />
             </div>
             <div>
               <Label htmlFor="from">From</Label>

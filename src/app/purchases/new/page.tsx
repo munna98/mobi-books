@@ -390,31 +390,36 @@ export default function NewPurchasePage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <Label>Payment Mode</Label>
-                  <select
-                    className="w-full h-10 rounded-md border border-slate-200 bg-white px-3 text-sm"
+                  <SearchableSelect
+                    className="md:h-10"
                     value={paymentMode}
-                    onChange={(e) =>
-                      setPaymentMode(e.target.value as "CREDIT" | "CASH_BANK")
+                    onValueChange={(v) =>
+                      setPaymentMode(v as "CREDIT" | "CASH_BANK")
                     }
-                  >
-                    <option value="CREDIT">Credit (Supplier Bill)</option>
-                    <option value="CASH_BANK">Paid Now (Cash / Bank)</option>
-                  </select>
+                    options={[
+                      { value: "CREDIT", label: "Credit (Supplier Bill)" },
+                      { value: "CASH_BANK", label: "Paid Now (Cash / Bank)" },
+                    ]}
+                    clearable={false}
+                    minDropdownWidth={260}
+                    searchPlaceholder="Search payment mode..."
+                  />
                 </div>
                 {paymentMode === "CASH_BANK" ? (
                   <div>
                     <Label>Paid From</Label>
-                    <select
-                      className="w-full h-10 rounded-md border border-slate-200 bg-white px-3 text-sm"
+                    <SearchableSelect
+                      className="md:h-10"
                       value={cashBankAccountId}
-                      onChange={(e) => setCashBankAccountId(e.target.value)}
-                    >
-                      {cashBankAccounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={(v) => setCashBankAccountId(v)}
+                      options={cashBankAccounts.map((a) => ({
+                        value: a.id,
+                        label: a.name,
+                      }))}
+                      clearable={false}
+                      minDropdownWidth={260}
+                      searchPlaceholder="Search account..."
+                    />
                   </div>
                 ) : (
                   <div>
@@ -735,18 +740,18 @@ export default function NewPurchasePage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <Label>Paid From (Cash / Bank)</Label>
-                  <select
-                    className="w-full h-10 rounded-md border border-slate-200 bg-white px-3 text-sm"
+                  <SearchableSelect
+                    className="md:h-10"
                     value={usedPaymentAccountId}
-                    onChange={(e) => setUsedPaymentAccountId(e.target.value)}
+                    onValueChange={(v) => setUsedPaymentAccountId(v)}
+                    options={cashBankAccounts.map((a) => ({
+                      value: a.id,
+                      label: a.name,
+                    }))}
                     required
-                  >
-                    {cashBankAccounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
+                    minDropdownWidth={260}
+                    searchPlaceholder="Search account..."
+                  />
                 </div>
                 <div>
                   <Label>Seller Full Name</Label>
@@ -771,16 +776,20 @@ export default function NewPurchasePage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <Label>ID Proof Type</Label>
-                  <select
-                    className="w-full h-10 rounded-md border border-slate-200 bg-white px-3 text-sm"
+                  <SearchableSelect
+                    className="md:h-10"
                     value={idProofType}
-                    onChange={(e) => setIdProofType(e.target.value)}
-                  >
-                    <option value="Aadhaar">Aadhaar</option>
-                    <option value="PAN">PAN</option>
-                    <option value="Driving License">Driving License</option>
-                    <option value="Voter ID">Voter ID</option>
-                  </select>
+                    onValueChange={(v) => setIdProofType(v)}
+                    options={[
+                      { value: "Aadhaar", label: "Aadhaar" },
+                      { value: "PAN", label: "PAN" },
+                      { value: "Driving License", label: "Driving License" },
+                      { value: "Voter ID", label: "Voter ID" },
+                    ]}
+                    clearable={false}
+                    minDropdownWidth={220}
+                    searchPlaceholder="Search ID type..."
+                  />
                 </div>
                 <div>
                   <Label>ID Proof Number</Label>

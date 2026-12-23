@@ -7,13 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Plus, Search, Trash2, CheckCircle2 } from "lucide-react";
 import { CameraImeiScanner } from "@/components/CameraImeiScanner";
 import { QuickCreatePartyModal } from "@/components/QuickCreatePartyModal";
@@ -387,29 +380,19 @@ export default function NewSalePage() {
               <Label>Customer (optional for cash; required for credit)</Label>
               <div className="flex gap-2 items-center">
                 <div className="flex-1 min-w-0">
-                  <Select
-                    value={customerId || "__walkin__"}
-                    onValueChange={(v) =>
-                      setCustomerId(v === "__walkin__" || v == null ? "" : v)
-                    }
-                  >
-                    <SelectTrigger className="w-full h-10!">
-                      <SelectValue>
-                        {(() => {
-                          const c = customers.find((x) => x.id === customerId);
-                          return c ? `${c.name} (State ${c.stateCode})` : "Walk-in Customer";
-                        })()}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__walkin__">Walk-in Customer</SelectItem>
-                      {customers.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name} (State {c.stateCode})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <SearchableSelect
+                    className="md:h-10"
+                    value={customerId}
+                    onValueChange={(v) => setCustomerId(v)}
+                    options={[
+                      { value: "", label: "Walk-in Customer" },
+                      ...customers.map((c) => ({
+                        value: c.id,
+                        label: `${c.name} (State ${c.stateCode})`,
+                      })),
+                    ]}
+                    searchPlaceholder="Search customer..."
+                  />
                 </div>
                 <QuickCreatePartyModal
                   partyType="CUSTOMER"
@@ -671,23 +654,19 @@ export default function NewSalePage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
                 <Label>Payment Method</Label>
-                <Select
+                <SearchableSelect
+                  className="md:h-10"
                   value={paymentMethod}
-                  onValueChange={(v) => setPaymentMethod((v as PaymentMethod) ?? "CASH")}
-                >
-                  <SelectTrigger className="w-full h-10!">
-                    <SelectValue placeholder="-- Select Payment Method --">
-                      {PAYMENT_METHOD_LABELS[paymentMethod] ?? null}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => (
-                      <SelectItem key={m} value={m}>
-                        {PAYMENT_METHOD_LABELS[m]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onValueChange={(v) => setPaymentMethod((v as PaymentMethod) || "CASH")}
+                  placeholder="-- Select Payment Method --"
+                  searchPlaceholder="Search payment method..."
+                  options={(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => ({
+                    value: m,
+                    label: PAYMENT_METHOD_LABELS[m],
+                  }))}
+                  clearable={false}
+                  minDropdownWidth={260}
+                />
               </div>
               <div>
                 <div className="flex justify-between items-center">
@@ -817,24 +796,19 @@ export default function NewSalePage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
                     <Label className="text-xs">Finance Company</Label>
-                    <Select
+                    <SearchableSelect
+                      className="md:h-10"
                       value={emiFinanceCoId}
-                      onValueChange={(v) => setEmiFinanceCoId(v ?? "")}
+                      onValueChange={(v) => setEmiFinanceCoId(v)}
+                      placeholder="-- Choose Finance Co --"
+                      searchPlaceholder="Search finance company..."
                       required
-                    >
-                      <SelectTrigger className="w-full h-10!">
-                        <SelectValue placeholder="-- Choose Finance Co --">
-                          {financeCos.find((f) => f.id === emiFinanceCoId)?.name ?? null}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {financeCos.map((f) => (
-                          <SelectItem key={f.id} value={f.id}>
-                            {f.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      options={financeCos.map((f) => ({
+                        value: f.id,
+                        label: f.name,
+                      }))}
+                      minDropdownWidth={260}
+                    />
                   </div>
                   <div>
                     <div className="flex justify-between items-center">

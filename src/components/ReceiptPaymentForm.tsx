@@ -7,13 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatEnumLabel } from "@/lib/utils";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
   TableBody,
@@ -164,11 +158,6 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
   const nonCashAccounts = accounts.filter(
     (a) => a.subGroup !== "CASH" && a.subGroup !== "BANK" && !a.isPartyControl
   );
-  const selectedCashBank = cashBankAccounts.find((a) => a.id === cashBankAccountId);
-  const selectedParty = parties.find((p) => p.id === partyId);
-  const selectedCounterAccount = nonCashAccounts.find(
-    (a) => a.id === counterAccountId
-  );
 
   return (
     <div className="space-y-6">
@@ -207,26 +196,18 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
                 <Label htmlFor="cashBank">
                   {isReceipt ? "Received Into (Cash / Bank)" : "Paid From (Cash / Bank)"}
                 </Label>
-                <Select
+                <SearchableSelect
+                  id="cashBank"
                   value={cashBankAccountId}
-                  onValueChange={(v) => setCashBankAccountId(v ?? "")}
+                  onValueChange={(v) => setCashBankAccountId(v)}
+                  placeholder="-- Select Account --"
+                  searchPlaceholder="Search account..."
                   required
-                >
-                  <SelectTrigger id="cashBank" className="w-full">
-                    <SelectValue placeholder="-- Select Account --">
-                      {selectedCashBank
-                        ? `${selectedCashBank.code} — ${selectedCashBank.name}`
-                        : null}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {cashBankAccounts.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.code} — {a.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={cashBankAccounts.map((a) => ({
+                    value: a.id,
+                    label: `${a.code} — ${a.name}`,
+                  }))}
+                />
               </div>
 
               <div>
@@ -249,76 +230,56 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
                 <Label htmlFor="targetKind">
                   {isReceipt ? "Received From" : "Paid To"}
                 </Label>
-                <Select
+                <SearchableSelect
+                  id="targetKind"
                   value={targetKind}
                   onValueChange={(v) => {
-                    const next = (v as "PARTY" | "LEDGER") ?? "PARTY";
+                    const next = (v as "PARTY" | "LEDGER") || "PARTY";
                     setTargetKind(next);
                     setPartyId("");
                     setCounterAccountId("");
                   }}
-                >
-                  <SelectTrigger id="targetKind" className="w-full">
-                    <SelectValue>
-                      {targetKind === "PARTY"
-                        ? "Party (Customer / Supplier / Finance Co)"
-                        : "Other Ledger Account"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="PARTY">Party (Customer / Supplier / Finance Co)</SelectItem>
-                    <SelectItem value="LEDGER">Other Ledger Account</SelectItem>
-                  </SelectContent>
-                </Select>
+                  options={[
+                    { value: "PARTY", label: "Party (Customer / Supplier / Finance Co)" },
+                    { value: "LEDGER", label: "Other Ledger Account" },
+                  ]}
+                  clearable={false}
+                  minDropdownWidth={280}
+                  searchPlaceholder="Search..."
+                />
               </div>
 
               {targetKind === "PARTY" ? (
                 <div>
                   <Label htmlFor="party">Select Party</Label>
-                  <Select
+                  <SearchableSelect
+                    id="party"
                     value={partyId}
-                    onValueChange={(v) => setPartyId(v ?? "")}
+                    onValueChange={(v) => setPartyId(v)}
+                    placeholder="-- Choose Party --"
+                    searchPlaceholder="Search party..."
                     required
-                  >
-                    <SelectTrigger id="party" className="w-full">
-                      <SelectValue placeholder="-- Choose Party --">
-                        {selectedParty
-                          ? `${selectedParty.name} (${formatEnumLabel(selectedParty.partyType)})`
-                          : null}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {parties.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name} ({formatEnumLabel(p.partyType)})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    options={parties.map((p) => ({
+                      value: p.id,
+                      label: `${p.name} (${formatEnumLabel(p.partyType)})`,
+                    }))}
+                  />
                 </div>
               ) : (
                 <div>
                   <Label htmlFor="counterAccount">Ledger Account</Label>
-                  <Select
+                  <SearchableSelect
+                    id="counterAccount"
                     value={counterAccountId}
-                    onValueChange={(v) => setCounterAccountId(v ?? "")}
+                    onValueChange={(v) => setCounterAccountId(v)}
+                    placeholder="-- Choose Account --"
+                    searchPlaceholder="Search account..."
                     required
-                  >
-                    <SelectTrigger id="counterAccount" className="w-full">
-                      <SelectValue placeholder="-- Choose Account --">
-                        {selectedCounterAccount
-                          ? `${selectedCounterAccount.code} — ${selectedCounterAccount.name}`
-                          : null}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {nonCashAccounts.map((a) => (
-                        <SelectItem key={a.id} value={a.id}>
-                          {a.code} — {a.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    options={nonCashAccounts.map((a) => ({
+                      value: a.id,
+                      label: `${a.code} — ${a.name}`,
+                    }))}
+                  />
                 </div>
               )}
 

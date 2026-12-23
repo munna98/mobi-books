@@ -6,13 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 interface SaleVoucher {
   id: string;
@@ -112,81 +106,57 @@ export default function CreditNotePage() {
               </div>
               <div>
                 <Label>Original Sales Invoice</Label>
-                <Select
+                <SearchableSelect
                   value={originalSaleVoucherId}
-                  onValueChange={(v) => setOriginalSaleVoucherId(v ?? "")}
+                  onValueChange={(v) => setOriginalSaleVoucherId(v)}
+                  placeholder="-- Select Invoice --"
+                  searchPlaceholder="Search invoice or customer..."
                   required
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="-- Select Invoice --">
-                      {(() => {
-                        const s = sales.find((x) => x.id === originalSaleVoucherId);
-                        return s
-                          ? `${s.voucherNumber} (${s.voucherDate.slice(0, 10)}) — ₹${(Number(s.totalPaise) / 100).toFixed(2)}${s.party ? ` — ${s.party.name}` : ""}`
-                          : null;
-                      })()}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sales.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.voucherNumber} ({s.voucherDate.slice(0, 10)}) — ₹
-                        {(Number(s.totalPaise) / 100).toFixed(2)}
-                        {s.party ? ` — ${s.party.name}` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={sales.map((s) => ({
+                    value: s.id,
+                    label: `${s.voucherNumber} (${s.voucherDate.slice(0, 10)}) — ₹${(Number(s.totalPaise) / 100).toFixed(2)}${s.party ? ` — ${s.party.name}` : ""}`,
+                    keywords: `${s.voucherNumber} ${s.party?.name ?? ""}`,
+                  }))}
+                />
               </div>
               <div>
                 <Label>Refund / Reversal Mode</Label>
-                <Select
+                <SearchableSelect
                   value={refundMode}
                   onValueChange={(v) =>
                     setRefundMode(
-                      (v as "REVERSAL_SPLIT" | "CASH_BANK" | "PARTY") ??
+                      (v as "REVERSAL_SPLIT" | "CASH_BANK" | "PARTY") ||
                         "REVERSAL_SPLIT"
                     )
                   }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue>
-                      {{
-                        REVERSAL_SPLIT: "Reverse Original Split (Cash/EMI/Exchange)",
-                        CASH_BANK: "Refund via Cash / Bank",
-                        PARTY: "Credit Customer Account",
-                      }[refundMode]}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="REVERSAL_SPLIT">Reverse Original Split (Cash/EMI/Exchange)</SelectItem>
-                    <SelectItem value="CASH_BANK">Refund via Cash / Bank</SelectItem>
-                    <SelectItem value="PARTY">Credit Customer Account</SelectItem>
-                  </SelectContent>
-                </Select>
+                  options={[
+                    {
+                      value: "REVERSAL_SPLIT",
+                      label: "Reverse Original Split (Cash/EMI/Exchange)",
+                    },
+                    { value: "CASH_BANK", label: "Refund via Cash / Bank" },
+                    { value: "PARTY", label: "Credit Customer Account" },
+                  ]}
+                  clearable={false}
+                  minDropdownWidth={300}
+                  searchPlaceholder="Search refund mode..."
+                />
               </div>
             </div>
 
             {refundMode === "CASH_BANK" && (
               <div>
                 <Label>Refund From (Cash / Bank)</Label>
-                <Select
+                <SearchableSelect
                   value={cashBankAccountId}
-                  onValueChange={(v) => setCashBankAccountId(v ?? "")}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="-- Select Account --">
-                      {cashBankAccounts.find((a) => a.id === cashBankAccountId)?.name ?? null}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {cashBankAccounts.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onValueChange={(v) => setCashBankAccountId(v)}
+                  placeholder="-- Select Account --"
+                  searchPlaceholder="Search account..."
+                  options={cashBankAccounts.map((a) => ({
+                    value: a.id,
+                    label: a.name,
+                  }))}
+                />
               </div>
             )}
 

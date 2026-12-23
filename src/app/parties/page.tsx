@@ -7,13 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { formatEnumLabel } from "@/lib/utils";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
   TableBody,
@@ -185,29 +179,20 @@ export default function PartiesPage() {
             </div>
             <div>
               <Label htmlFor="partyType">Type</Label>
-              <Select
+              <SearchableSelect
+                id="partyType"
                 value={partyType}
-                onValueChange={(v) => setPartyType(v ?? "CUSTOMER")}
-              >
-                <SelectTrigger id="partyType" className="w-full">
-                  <SelectValue>
-                    {(
-                      {
-                        CUSTOMER: "Customer",
-                        SUPPLIER: "Supplier",
-                        FINANCE_COMPANY: "Finance Company (EMI)",
-                        CUSTOMER_SUPPLIER: "Customer & Supplier",
-                      } as Record<string, string>
-                    )[partyType] ?? partyType}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="CUSTOMER">Customer</SelectItem>
-                  <SelectItem value="SUPPLIER">Supplier</SelectItem>
-                  <SelectItem value="FINANCE_COMPANY">Finance Company (EMI)</SelectItem>
-                  <SelectItem value="CUSTOMER_SUPPLIER">Customer & Supplier</SelectItem>
-                </SelectContent>
-              </Select>
+                onValueChange={(v) => setPartyType(v || "CUSTOMER")}
+                options={[
+                  { value: "CUSTOMER", label: "Customer" },
+                  { value: "SUPPLIER", label: "Supplier" },
+                  { value: "FINANCE_COMPANY", label: "Finance Company (EMI)" },
+                  { value: "CUSTOMER_SUPPLIER", label: "Customer & Supplier" },
+                ]}
+                clearable={false}
+                minDropdownWidth={260}
+                searchPlaceholder="Search party type..."
+              />
             </div>
             <div>
               <Label htmlFor="phone">Phone</Label>
@@ -303,16 +288,20 @@ export default function PartiesPage() {
                     </TableCell>
                     <TableCell>
                       {isEditing ? (
-                        <select
-                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                        <SearchableSelect
+                          className="h-8 md:h-8 text-xs min-w-[140px]"
                           value={editPartyType}
-                          onChange={(e) => setEditPartyType(e.target.value)}
-                        >
-                          <option value="CUSTOMER">Customer</option>
-                          <option value="SUPPLIER">Supplier</option>
-                          <option value="FINANCE_COMPANY">Finance Company</option>
-                          <option value="CUSTOMER_SUPPLIER">Customer &amp; Supplier</option>
-                        </select>
+                          onValueChange={(v) => setEditPartyType(v)}
+                          options={[
+                            { value: "CUSTOMER", label: "Customer" },
+                            { value: "SUPPLIER", label: "Supplier" },
+                            { value: "FINANCE_COMPANY", label: "Finance Company" },
+                            { value: "CUSTOMER_SUPPLIER", label: "Customer & Supplier" },
+                          ]}
+                          clearable={false}
+                          minDropdownWidth={240}
+                          searchPlaceholder="Search type..."
+                        />
                       ) : (
                         <Badge variant="outline">{formatEnumLabel(p.partyType)}</Badge>
                       )}

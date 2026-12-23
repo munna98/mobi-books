@@ -7,13 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -186,20 +179,18 @@ export default function RefurbPage() {
               </div>
               <div>
                 <Label>Cost Source</Label>
-                <Select
+                <SearchableSelect
+                  className="md:h-10"
                   value={mode}
-                  onValueChange={(v) => setMode((v as "CASH_BANK" | "STOCK_PART") ?? "CASH_BANK")}
-                >
-                  <SelectTrigger className="w-full h-10!">
-                    <SelectValue>
-                      {mode === "CASH_BANK" ? "Paid Cash / Bank" : "Part Used from Stock"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="CASH_BANK">Paid Cash / Bank</SelectItem>
-                    <SelectItem value="STOCK_PART">Part Used from Stock</SelectItem>
-                  </SelectContent>
-                </Select>
+                  onValueChange={(v) => setMode((v as "CASH_BANK" | "STOCK_PART") || "CASH_BANK")}
+                  options={[
+                    { value: "CASH_BANK", label: "Paid Cash / Bank" },
+                    { value: "STOCK_PART", label: "Part Used from Stock" },
+                  ]}
+                  clearable={false}
+                  minDropdownWidth={260}
+                  searchPlaceholder="Search cost source..."
+                />
               </div>
             </div>
 
@@ -207,23 +198,17 @@ export default function RefurbPage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <Label>Paid From</Label>
-                  <Select
+                  <SearchableSelect
+                    className="md:h-10"
                     value={cashBankAccountId}
-                    onValueChange={(v) => setCashBankAccountId(v ?? "")}
-                  >
-                    <SelectTrigger className="w-full h-10!">
-                      <SelectValue placeholder="-- Select Account --">
-                        {cashBank.find((a) => a.id === cashBankAccountId)?.name ?? null}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {cashBank.map((a) => (
-                        <SelectItem key={a.id} value={a.id}>
-                          {a.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    onValueChange={(v) => setCashBankAccountId(v)}
+                    placeholder="-- Select Account --"
+                    searchPlaceholder="Search account..."
+                    options={cashBank.map((a) => ({
+                      value: a.id,
+                      label: a.name,
+                    }))}
+                  />
                 </div>
                 <div>
                   <Label>Refurb Amount (₹)</Label>

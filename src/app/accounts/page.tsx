@@ -7,13 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { formatEnumLabel } from "@/lib/utils";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
   TableBody,
@@ -198,43 +192,37 @@ export default function AccountsPage() {
             </div>
             <div>
               <Label htmlFor="accountType">Type</Label>
-              <Select
+              <SearchableSelect
+                id="accountType"
                 value={accountType}
                 onValueChange={(nextType) => {
                   if (!nextType) return;
                   setAccountType(nextType);
                   setSubGroup(SUB_GROUPS[nextType][0]);
                 }}
-              >
-                <SelectTrigger id="accountType" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.keys(SUB_GROUPS).map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {t}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={Object.keys(SUB_GROUPS).map((t) => ({
+                  value: t,
+                  label: t,
+                }))}
+                clearable={false}
+                minDropdownWidth={240}
+                searchPlaceholder="Search account type..."
+              />
             </div>
             <div>
               <Label htmlFor="subGroup">Sub-Group</Label>
-              <Select
+              <SearchableSelect
+                id="subGroup"
                 value={subGroup}
-                onValueChange={(v) => setSubGroup(v ?? "")}
-              >
-                <SelectTrigger id="subGroup" className="w-full">
-                  <SelectValue>{formatEnumLabel(subGroup)}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {SUB_GROUPS[accountType].map((sg) => (
-                    <SelectItem key={sg} value={sg}>
-                      {formatEnumLabel(sg)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onValueChange={(v) => setSubGroup(v)}
+                options={SUB_GROUPS[accountType].map((sg) => ({
+                  value: sg,
+                  label: formatEnumLabel(sg),
+                }))}
+                clearable={false}
+                minDropdownWidth={260}
+                searchPlaceholder="Search sub-group..."
+              />
             </div>
             <div className="md:col-span-5 flex items-center gap-3">
               <Button type="submit" disabled={saving}>
@@ -306,38 +294,40 @@ export default function AccountsPage() {
                     </TableCell>
                     <TableCell>
                       {isEditing ? (
-                        <select
-                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                        <SearchableSelect
+                          className="h-8 md:h-8 text-xs min-w-[120px]"
                           value={editAccountType}
-                          onChange={(e) => {
-                            const nextType = e.target.value;
+                          onValueChange={(nextType) => {
+                            if (!nextType) return;
                             setEditAccountType(nextType);
                             setEditSubGroup(SUB_GROUPS[nextType][0]);
                           }}
-                        >
-                          {Object.keys(SUB_GROUPS).map((t) => (
-                            <option key={t} value={t}>
-                              {t}
-                            </option>
-                          ))}
-                        </select>
+                          options={Object.keys(SUB_GROUPS).map((t) => ({
+                            value: t,
+                            label: t,
+                          }))}
+                          clearable={false}
+                          minDropdownWidth={220}
+                          searchPlaceholder="Search type..."
+                        />
                       ) : (
                         acc.accountType
                       )}
                     </TableCell>
                     <TableCell className="text-xs text-slate-600">
                       {isEditing ? (
-                        <select
-                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                        <SearchableSelect
+                          className="h-8 md:h-8 text-xs min-w-[150px]"
                           value={editSubGroup}
-                          onChange={(e) => setEditSubGroup(e.target.value)}
-                        >
-                          {(SUB_GROUPS[editAccountType] ?? []).map((sg) => (
-                            <option key={sg} value={sg}>
-                              {formatEnumLabel(sg)}
-                            </option>
-                          ))}
-                        </select>
+                          onValueChange={(v) => setEditSubGroup(v)}
+                          options={(SUB_GROUPS[editAccountType] ?? []).map((sg) => ({
+                            value: sg,
+                            label: formatEnumLabel(sg),
+                          }))}
+                          clearable={false}
+                          minDropdownWidth={240}
+                          searchPlaceholder="Search sub-group..."
+                        />
                       ) : (
                         formatEnumLabel(acc.subGroup)
                       )}

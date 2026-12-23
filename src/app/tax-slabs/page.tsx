@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { ArrowRightLeft, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { formatEnumLabel } from "@/lib/utils";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 type TaxScheme = "NORMAL" | "MARGIN_SCHEME" | "EXEMPT";
 
@@ -270,16 +271,19 @@ export default function TaxSlabsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <Label htmlFor="slab-scheme">Tax Scheme</Label>
-                  <select
+                  <SearchableSelect
                     id="slab-scheme"
-                    className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
                     value={scheme}
-                    onChange={(e) => setScheme(e.target.value as TaxScheme)}
-                  >
-                    <option value="NORMAL">Normal GST (CGST+SGST / IGST)</option>
-                    <option value="MARGIN_SCHEME">Margin Scheme (Used Phones)</option>
-                    <option value="EXEMPT">Exempt / 0% GST</option>
-                  </select>
+                    onValueChange={(v) => setScheme(v as TaxScheme)}
+                    options={[
+                      { value: "NORMAL", label: "Normal GST (CGST+SGST / IGST)" },
+                      { value: "MARGIN_SCHEME", label: "Margin Scheme (Used Phones)" },
+                      { value: "EXEMPT", label: "Exempt / 0% GST" },
+                    ]}
+                    clearable={false}
+                    minDropdownWidth={280}
+                    searchPlaceholder="Search tax scheme..."
+                  />
                 </div>
                 <div>
                   <Label htmlFor="slab-rate">Rate (%)</Label>
@@ -327,49 +331,52 @@ export default function TaxSlabsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <Label htmlFor="from-slab">From Slab</Label>
-                  <select
+                  <SearchableSelect
                     id="from-slab"
-                    className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
                     value={fromSlabId}
-                    onChange={(e) => setFromSlabId(e.target.value)}
-                  >
-                    {slabs.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s._count.items} items)
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={(v) => setFromSlabId(v)}
+                    options={slabs.map((s) => ({
+                      value: s.id,
+                      label: `${s.name} (${s._count.items} items)`,
+                    }))}
+                    clearable={false}
+                    minDropdownWidth={260}
+                    searchPlaceholder="Search slab..."
+                  />
                 </div>
                 <div>
                   <Label htmlFor="to-slab">To Slab</Label>
-                  <select
+                  <SearchableSelect
                     id="to-slab"
-                    className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
                     value={toSlabId}
-                    onChange={(e) => setToSlabId(e.target.value)}
-                  >
-                    {slabs.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({(s.rateBps / 100).toFixed(2)}%)
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={(v) => setToSlabId(v)}
+                    options={slabs.map((s) => ({
+                      value: s.id,
+                      label: `${s.name} (${(s.rateBps / 100).toFixed(2)}%)`,
+                    }))}
+                    clearable={false}
+                    minDropdownWidth={260}
+                    searchPlaceholder="Search slab..."
+                  />
                 </div>
               </div>
               <div>
                 <Label htmlFor="migrate-type">Filter by Item Type</Label>
-                <select
+                <SearchableSelect
                   id="migrate-type"
-                  className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
                   value={migrateItemType}
-                  onChange={(e) => setMigrateItemType(e.target.value)}
-                >
-                  <option value="ALL">All Item Types</option>
-                  <option value="NEW_PHONE">New Phones Only</option>
-                  <option value="USED_PHONE">Used Phones Only</option>
-                  <option value="ACCESSORY">Accessories Only</option>
-                  <option value="SERVICE">Services Only</option>
-                </select>
+                  onValueChange={(v) => setMigrateItemType(v)}
+                  options={[
+                    { value: "ALL", label: "All Item Types" },
+                    { value: "NEW_PHONE", label: "New Phones Only" },
+                    { value: "USED_PHONE", label: "Used Phones Only" },
+                    { value: "ACCESSORY", label: "Accessories Only" },
+                    { value: "SERVICE", label: "Services Only" },
+                  ]}
+                  clearable={false}
+                  minDropdownWidth={240}
+                  searchPlaceholder="Search item type..."
+                />
               </div>
               <Button type="submit" variant="secondary" disabled={migrating || slabs.length < 2}>
                 {migrating ? "Migrating..." : "Migrate Items"}
@@ -420,15 +427,19 @@ export default function TaxSlabsPage() {
                     </TableCell>
                     <TableCell>
                       {isEditing ? (
-                        <select
-                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                        <SearchableSelect
+                          className="h-8 md:h-8 text-xs min-w-[130px]"
                           value={editScheme}
-                          onChange={(e) => setEditScheme(e.target.value as TaxScheme)}
-                        >
-                          <option value="NORMAL">Normal</option>
-                          <option value="MARGIN_SCHEME">Margin Scheme</option>
-                          <option value="EXEMPT">Exempt</option>
-                        </select>
+                          onValueChange={(v) => setEditScheme(v as TaxScheme)}
+                          options={[
+                            { value: "NORMAL", label: "Normal" },
+                            { value: "MARGIN_SCHEME", label: "Margin Scheme" },
+                            { value: "EXEMPT", label: "Exempt" },
+                          ]}
+                          clearable={false}
+                          minDropdownWidth={220}
+                          searchPlaceholder="Search scheme..."
+                        />
                       ) : (
                         <Badge variant="outline">{formatEnumLabel(slab.scheme)}</Badge>
                       )}

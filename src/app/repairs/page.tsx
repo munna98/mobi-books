@@ -9,13 +9,6 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { formatEnumLabel } from "@/lib/utils";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 interface JobCard {
   id: string;
@@ -264,10 +257,10 @@ export default function RepairsPage() {
           <form onSubmit={handleCreateJob} className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
               <Label>Saved Customer (optional)</Label>
-              <Select
-                value={customerId || "__walkin__"}
-                onValueChange={(val) => {
-                  const id = val === "__walkin__" || val == null ? "" : val;
+              <SearchableSelect
+                className="md:h-10"
+                value={customerId}
+                onValueChange={(id) => {
                   setCustomerId(id);
                   const c = customers.find((x) => x.id === id);
                   if (c) {
@@ -275,21 +268,16 @@ export default function RepairsPage() {
                     if (c.phone) setCustomerPhone(c.phone);
                   }
                 }}
-              >
-                <SelectTrigger className="w-full h-10!">
-                  <SelectValue>
-                    {customers.find((c) => c.id === customerId)?.name ?? "Walk-in Customer"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__walkin__">Walk-in Customer</SelectItem>
-                  {customers.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={[
+                  { value: "", label: "Walk-in Customer" },
+                  ...customers.map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                    keywords: c.phone ?? undefined,
+                  })),
+                ]}
+                searchPlaceholder="Search customer..."
+              />
             </div>
             <div>
               <Label>Customer Name</Label>
@@ -526,45 +514,33 @@ export default function RepairsPage() {
                   </div>
                   <div>
                     <Label className="text-xs">Payment</Label>
-                    <Select
+                    <SearchableSelect
                       value={paymentMode}
                       onValueChange={(v) =>
-                        setPaymentMode((v as "CASH_BANK" | "CREDIT") ?? "CASH_BANK")
+                        setPaymentMode((v as "CASH_BANK" | "CREDIT") || "CASH_BANK")
                       }
-                    >
-                      <SelectTrigger className="w-full h-9! bg-background">
-                        <SelectValue>
-                          {paymentMode === "CASH_BANK"
-                            ? "Paid Now (Cash/UPI/Bank)"
-                            : "Credit (Customer Udhaar)"}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="CASH_BANK">Paid Now (Cash/UPI/Bank)</SelectItem>
-                        <SelectItem value="CREDIT">Credit (Customer Udhaar)</SelectItem>
-                      </SelectContent>
-                    </Select>
+                      options={[
+                        { value: "CASH_BANK", label: "Paid Now (Cash/UPI/Bank)" },
+                        { value: "CREDIT", label: "Credit (Customer Udhaar)" },
+                      ]}
+                      clearable={false}
+                      minDropdownWidth={260}
+                      searchPlaceholder="Search payment..."
+                    />
                   </div>
                   {paymentMode === "CASH_BANK" && (
                     <div>
                       <Label className="text-xs">Received Into</Label>
-                      <Select
+                      <SearchableSelect
                         value={cashBankAccountId}
-                        onValueChange={(v) => setCashBankAccountId(v ?? "")}
-                      >
-                        <SelectTrigger className="w-full h-9! bg-background">
-                          <SelectValue placeholder="-- Select Account --">
-                            {cashBank.find((a) => a.id === cashBankAccountId)?.name ?? null}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {cashBank.map((a) => (
-                            <SelectItem key={a.id} value={a.id}>
-                              {a.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        onValueChange={(v) => setCashBankAccountId(v)}
+                        placeholder="-- Select Account --"
+                        searchPlaceholder="Search account..."
+                        options={cashBank.map((a) => ({
+                          value: a.id,
+                          label: a.name,
+                        }))}
+                      />
                     </div>
                   )}
                   <div className="flex gap-2">

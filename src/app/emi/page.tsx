@@ -6,13 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
   TableBody,
@@ -136,36 +130,24 @@ export default function EmiSettlementPage() {
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
               <div>
                 <Label>Pending EMI Bill</Label>
-                <Select
+                <SearchableSelect
                   value={selectedId}
-                  onValueChange={(val) => {
-                    const id = val ?? "";
+                  onValueChange={(id) => {
                     setSelectedId(id);
                     const rec = pending.find((r) => r.id === id);
                     if (rec) {
                       setReceivedRupees((Number(rec.principalPaise) / 100).toFixed(2));
                     }
                   }}
+                  placeholder="-- Select EMI --"
+                  searchPlaceholder="Search voucher or finance co..."
                   required
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="-- Select EMI --">
-                      {(() => {
-                        const r = pending.find((x) => x.id === selectedId);
-                        return r
-                          ? `${r.saleVoucher.voucherNumber} — ${r.financeCompany.name} (${fmt(r.principalPaise)})`
-                          : null;
-                      })()}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {pending.map((r) => (
-                      <SelectItem key={r.id} value={r.id}>
-                        {r.saleVoucher.voucherNumber} — {r.financeCompany.name} ({fmt(r.principalPaise)})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={pending.map((r) => ({
+                    value: r.id,
+                    label: `${r.saleVoucher.voucherNumber} — ${r.financeCompany.name} (${fmt(r.principalPaise)})`,
+                    keywords: `${r.saleVoucher.voucherNumber} ${r.financeCompany.name}`,
+                  }))}
+                />
               </div>
               <div>
                 <Label>Settlement Date</Label>
@@ -178,24 +160,17 @@ export default function EmiSettlementPage() {
               </div>
               <div>
                 <Label>Received Into Bank</Label>
-                <Select
+                <SearchableSelect
                   value={bankAccountId}
-                  onValueChange={(v) => setBankAccountId(v ?? "")}
+                  onValueChange={(v) => setBankAccountId(v)}
+                  placeholder="-- Select Bank --"
+                  searchPlaceholder="Search bank account..."
                   required
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="-- Select Bank --">
-                      {bankAccounts.find((a) => a.id === bankAccountId)?.name ?? null}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {bankAccounts.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={bankAccounts.map((a) => ({
+                    value: a.id,
+                    label: a.name,
+                  }))}
+                />
               </div>
               <div>
                 <Label>Net Amount Received (₹)</Label>

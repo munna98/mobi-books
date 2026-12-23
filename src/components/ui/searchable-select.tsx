@@ -25,6 +25,7 @@ interface SearchableSelectProps {
   emptyMessage?: string;
   disabled?: boolean;
   required?: boolean;
+  clearable?: boolean;
   allowCustom?: boolean;
   minDropdownWidth?: number;
   className?: string;
@@ -40,6 +41,7 @@ export function SearchableSelect({
   emptyMessage = "No matching items found.",
   disabled = false,
   required = false,
+  clearable,
   allowCustom = false,
   minDropdownWidth = 400,
   className,
@@ -254,7 +256,7 @@ export function SearchableSelect({
           )}
         </span>
         <span className="flex shrink-0 items-center gap-1">
-          {value && !required && !disabled && (
+          {value && (clearable ?? !required) && !disabled && (
             <span
               role="button"
               tabIndex={-1}

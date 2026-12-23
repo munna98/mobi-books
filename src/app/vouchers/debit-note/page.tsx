@@ -7,13 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 interface Party {
   id: string;
@@ -164,43 +157,33 @@ export default function DebitNotePage() {
               </div>
               <div>
                 <Label>Supplier</Label>
-                <Select
+                <SearchableSelect
                   value={supplierId}
-                  onValueChange={(v) => setSupplierId(v ?? "")}
+                  onValueChange={(v) => setSupplierId(v)}
+                  placeholder="-- Select Supplier --"
+                  searchPlaceholder="Search supplier..."
                   required
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="-- Select Supplier --">
-                      {suppliers.find((s) => s.id === supplierId)?.name ?? null}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {suppliers.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={suppliers.map((s) => ({
+                    value: s.id,
+                    label: s.name,
+                  }))}
+                />
               </div>
               <div>
                 <Label>Return Type</Label>
-                <Select
+                <SearchableSelect
                   value={returnKind}
                   onValueChange={(v) =>
-                    setReturnKind((v as "NEW_PHONE" | "ACCESSORY") ?? "NEW_PHONE")
+                    setReturnKind((v as "NEW_PHONE" | "ACCESSORY") || "NEW_PHONE")
                   }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue>
-                      {returnKind === "NEW_PHONE" ? "New Phone" : "Accessory (by Qty)"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="NEW_PHONE">New Phone</SelectItem>
-                    <SelectItem value="ACCESSORY">Accessory (by Qty)</SelectItem>
-                  </SelectContent>
-                </Select>
+                  options={[
+                    { value: "NEW_PHONE", label: "New Phone" },
+                    { value: "ACCESSORY", label: "Accessory (by Qty)" },
+                  ]}
+                  clearable={false}
+                  minDropdownWidth={240}
+                  searchPlaceholder="Search return type..."
+                />
               </div>
             </div>
 

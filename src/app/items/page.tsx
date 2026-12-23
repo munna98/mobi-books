@@ -605,18 +605,18 @@ export default function ItemsPage() {
               </div>
               <div>
                 <Label htmlFor="tax-slab">Tax Slab</Label>
-                <select
+                <SearchableSelect
                   id="tax-slab"
-                  className="w-full h-9 rounded-md border border-input bg-white px-2.5 text-sm"
                   value={taxSlabId}
-                  onChange={(e) => setTaxSlabId(e.target.value)}
-                >
-                  {slabs.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(v) => setTaxSlabId(v)}
+                  options={slabs.map((s) => ({
+                    value: s.id,
+                    label: s.name,
+                  }))}
+                  clearable={false}
+                  minDropdownWidth={260}
+                  searchPlaceholder="Search tax slab..."
+                />
               </div>
             </div>
 
@@ -763,18 +763,23 @@ export default function ItemsPage() {
                     </TableCell>
                     <TableCell>
                       {isEditing ? (
-                        <select
-                          className="h-8 rounded-md border border-input bg-white px-2 text-xs"
+                        <SearchableSelect
+                          className="h-8 md:h-8 text-xs min-w-[140px]"
                           value={editTaxSlabId}
-                          onChange={(e) => setEditTaxSlabId(e.target.value)}
-                        >
-                          <option value="">Legacy ({(item.gstRateBps / 100).toFixed(0)}%)</option>
-                          {slabs.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </select>
+                          onValueChange={(v) => setEditTaxSlabId(v)}
+                          options={[
+                            {
+                              value: "",
+                              label: `Legacy (${(item.gstRateBps / 100).toFixed(0)}%)`,
+                            },
+                            ...slabs.map((s) => ({
+                              value: s.id,
+                              label: s.name,
+                            })),
+                          ]}
+                          minDropdownWidth={240}
+                          searchPlaceholder="Search tax slab..."
+                        />
                       ) : item.taxSlab ? (
                         <span className="text-xs font-medium">{item.taxSlab.name}</span>
                       ) : (

@@ -7,13 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
   TableBody,
@@ -185,52 +179,34 @@ export default function JournalPage() {
                     return (
                       <TableRow key={idx}>
                         <TableCell>
-                          <Select
+                          <SearchableSelect
                             value={line.accountId}
                             onValueChange={(v) =>
-                              updateLine(idx, { accountId: v ?? "", partyId: "" })
+                              updateLine(idx, { accountId: v, partyId: "" })
                             }
+                            placeholder="-- Select Account --"
+                            searchPlaceholder="Search account..."
                             required
-                          >
-                            <SelectTrigger className="w-full">
-                              <SelectValue placeholder="-- Select Account --">
-                                {selectedAcc
-                                  ? `${selectedAcc.code} — ${selectedAcc.name}`
-                                  : null}
-                              </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {accounts.map((a) => (
-                                <SelectItem key={a.id} value={a.id}>
-                                  {a.code} — {a.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            options={accounts.map((a) => ({
+                              value: a.id,
+                              label: `${a.code} — ${a.name}`,
+                            }))}
+                          />
                         </TableCell>
                         <TableCell>
-                          <Select
+                          <SearchableSelect
                             value={line.partyId}
                             disabled={!selectedAcc?.isPartyControl}
-                            onValueChange={(v) => updateLine(idx, { partyId: v ?? "" })}
-                          >
-                            <SelectTrigger className="w-full">
-                              <SelectValue
-                                placeholder={
-                                  selectedAcc?.isPartyControl ? "-- Select Party --" : "N/A"
-                                }
-                              >
-                                {parties.find((p) => p.id === line.partyId)?.name ?? null}
-                              </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {parties.map((p) => (
-                                <SelectItem key={p.id} value={p.id}>
-                                  {p.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            onValueChange={(v) => updateLine(idx, { partyId: v })}
+                            placeholder={
+                              selectedAcc?.isPartyControl ? "-- Select Party --" : "N/A"
+                            }
+                            searchPlaceholder="Search party..."
+                            options={parties.map((p) => ({
+                              value: p.id,
+                              label: p.name,
+                            }))}
+                          />
                         </TableCell>
                         <TableCell>
                           <Input

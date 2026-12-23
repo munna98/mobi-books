@@ -6,13 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 interface Account {
   id: string;
@@ -123,51 +117,33 @@ export default function ContraPage() {
               </div>
               <div>
                 <Label htmlFor="fromAcc">From Account (Source)</Label>
-                <Select
+                <SearchableSelect
+                  id="fromAcc"
                   value={fromAccountId}
-                  onValueChange={(v) => setFromAccountId(v ?? "")}
+                  onValueChange={(v) => setFromAccountId(v)}
+                  placeholder="-- Select Account --"
+                  searchPlaceholder="Search account..."
                   required
-                >
-                  <SelectTrigger id="fromAcc" className="w-full">
-                    <SelectValue placeholder="-- Select Account --">
-                      {(() => {
-                        const a = accounts.find((x) => x.id === fromAccountId);
-                        return a ? `${a.code} — ${a.name}` : null;
-                      })()}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {accounts.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.code} — {a.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={accounts.map((a) => ({
+                    value: a.id,
+                    label: `${a.code} — ${a.name}`,
+                  }))}
+                />
               </div>
               <div>
                 <Label htmlFor="toAcc">To Account (Destination)</Label>
-                <Select
+                <SearchableSelect
+                  id="toAcc"
                   value={toAccountId}
-                  onValueChange={(v) => setToAccountId(v ?? "")}
+                  onValueChange={(v) => setToAccountId(v)}
+                  placeholder="-- Select Account --"
+                  searchPlaceholder="Search account..."
                   required
-                >
-                  <SelectTrigger id="toAcc" className="w-full">
-                    <SelectValue placeholder="-- Select Account --">
-                      {(() => {
-                        const a = accounts.find((x) => x.id === toAccountId);
-                        return a ? `${a.code} — ${a.name}` : null;
-                      })()}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {accounts.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.code} — {a.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={accounts.map((a) => ({
+                    value: a.id,
+                    label: `${a.code} — ${a.name}`,
+                  }))}
+                />
               </div>
             </div>
 

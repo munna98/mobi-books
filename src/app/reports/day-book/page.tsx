@@ -8,13 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { formatEnumLabel } from "@/lib/utils";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
   TableBody,
@@ -114,41 +108,24 @@ export default function DayBookPage() {
             </div>
             <div>
               <Label htmlFor="type">Voucher Type</Label>
-              <Select
-                value={voucherType || "__all__"}
-                onValueChange={(v) =>
-                  setVoucherType(v === "__all__" || v == null ? "" : v)
-                }
-              >
-                <SelectTrigger id="type" className="w-full">
-                  <SelectValue>
-                    {(
-                      {
-                        __all__: "All Types",
-                        RECEIPT: "Receipt",
-                        PAYMENT: "Payment",
-                        CONTRA: "Contra",
-                        JOURNAL: "Journal",
-                        SALES: "Sales",
-                        PURCHASE: "Purchase",
-                        CREDIT_NOTE: "Credit Note",
-                        DEBIT_NOTE: "Debit Note",
-                      } as Record<string, string>
-                    )[voucherType || "__all__"] ?? voucherType}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">All Types</SelectItem>
-                  <SelectItem value="RECEIPT">Receipt</SelectItem>
-                  <SelectItem value="PAYMENT">Payment</SelectItem>
-                  <SelectItem value="CONTRA">Contra</SelectItem>
-                  <SelectItem value="JOURNAL">Journal</SelectItem>
-                  <SelectItem value="SALES">Sales</SelectItem>
-                  <SelectItem value="PURCHASE">Purchase</SelectItem>
-                  <SelectItem value="CREDIT_NOTE">Credit Note</SelectItem>
-                  <SelectItem value="DEBIT_NOTE">Debit Note</SelectItem>
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                id="type"
+                value={voucherType}
+                onValueChange={(v) => setVoucherType(v)}
+                options={[
+                  { value: "", label: "All Types" },
+                  { value: "RECEIPT", label: "Receipt" },
+                  { value: "PAYMENT", label: "Payment" },
+                  { value: "CONTRA", label: "Contra" },
+                  { value: "JOURNAL", label: "Journal" },
+                  { value: "SALES", label: "Sales" },
+                  { value: "PURCHASE", label: "Purchase" },
+                  { value: "CREDIT_NOTE", label: "Credit Note" },
+                  { value: "DEBIT_NOTE", label: "Debit Note" },
+                ]}
+                minDropdownWidth={240}
+                searchPlaceholder="Search voucher type..."
+              />
             </div>
             <Button type="button" onClick={load} disabled={loading}>
               {loading ? "Loading..." : "Refresh"}
