@@ -124,7 +124,9 @@ export async function POST(req: NextRequest) {
       });
 
       return { tenant, owner };
-    });
+    },
+    { timeout: 20000 }
+    );
 
     return NextResponse.json(created, { status: 201 });
   } catch (err) {

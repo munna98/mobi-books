@@ -111,49 +111,33 @@ export async function seedTenantChartOfAccounts(
   client: DbClient,
   tenantId: string
 ) {
-  for (const acc of DEFAULT_ACCOUNTS) {
-    await client.ledgerAccount.upsert({
-      where: { tenantId_code: { tenantId, code: acc.code } },
-      update: {
-        name: acc.name,
-        accountType: acc.accountType,
-        subGroup: acc.subGroup,
-        isSystem: acc.isSystem,
-        isPartyControl: acc.isPartyControl ?? false,
-      },
-      create: {
-        tenantId,
-        code: acc.code,
-        name: acc.name,
-        accountType: acc.accountType,
-        subGroup: acc.subGroup,
-        isSystem: acc.isSystem,
-        isPartyControl: acc.isPartyControl ?? false,
-      },
-    });
-  }
+  await client.ledgerAccount.createMany({
+    data: DEFAULT_ACCOUNTS.map((acc) => ({
+      tenantId,
+      code: acc.code,
+      name: acc.name,
+      accountType: acc.accountType,
+      subGroup: acc.subGroup,
+      isSystem: acc.isSystem,
+      isPartyControl: acc.isPartyControl ?? false,
+    })),
+    skipDuplicates: true,
+  });
 }
 
 export async function seedTenantTaxSlabs(client: DbClient, tenantId: string) {
-  for (const slab of DEFAULT_TAX_SLABS) {
-    await client.taxSlab.upsert({
-      where: { tenantId_code: { tenantId, code: slab.code } },
-      update: {
-        name: slab.name,
-        isSystem: slab.isSystem,
-        description: slab.description,
-      },
-      create: {
-        tenantId,
-        code: slab.code,
-        name: slab.name,
-        scheme: slab.scheme,
-        rateBps: slab.rateBps,
-        isSystem: slab.isSystem,
-        description: slab.description,
-      },
-    });
-  }
+  await client.taxSlab.createMany({
+    data: DEFAULT_TAX_SLABS.map((slab) => ({
+      tenantId,
+      code: slab.code,
+      name: slab.name,
+      scheme: slab.scheme,
+      rateBps: slab.rateBps,
+      isSystem: slab.isSystem,
+      description: slab.description,
+    })),
+    skipDuplicates: true,
+  });
 }
 
 export async function seedTenantDefaults(client: DbClient, tenantId: string) {
