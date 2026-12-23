@@ -40,10 +40,13 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto py-8 space-y-4">
+    <div className="max-w-sm mx-auto py-12">
       <Card>
-        <CardHeader>
-          <CardTitle className="text-xl">Sign In — MobiBooks</CardTitle>
+        <CardHeader className="space-y-1">
+          <CardTitle className="text-xl">Sign In</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Sign in to your MobiBooks account
+          </p>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleLogin} className="space-y-4">
@@ -77,21 +80,6 @@ export default function LoginPage() {
               {loading ? "Signing in..." : "Sign In"}
             </Button>
           </form>
-        </CardContent>
-      </Card>
-
-      <Card className="bg-slate-50">
-        <CardContent className="pt-4 text-xs text-slate-600 space-y-1.5">
-          <div className="font-semibold text-slate-800">Seeded Accounts:</div>
-          <div>
-            • <strong>superadmin</strong> / <code>admin1234</code> — Platform Super Admin (Manage Clients)
-          </div>
-          <div className="pt-1 font-semibold text-slate-700">Mobi Home (Client 1):</div>
-          <div>• <strong>mobihome_owner</strong> / <code>1111</code> — Owner</div>
-          <div>• <strong>mobihome_accountant</strong> / <code>2222</code> — Accountant</div>
-          <div>• <strong>mobihome_counter</strong> / <code>3333</code> — Counter Staff</div>
-          <div className="pt-1 font-semibold text-slate-700">GadgetHub (Client 2 Demo):</div>
-          <div>• <strong>gadgethub_owner</strong> / <code>1111</code> — Owner</div>
         </CardContent>
       </Card>
     </div>
