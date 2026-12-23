@@ -109,6 +109,7 @@ export default function LedgerStatementPage() {
   }, [loadStatement]);
 
   const selectedAccount = accounts.find((a) => a.id === accountId);
+  const selectedParty = parties.find((p) => p.id === partyId);
 
   return (
     <div className="space-y-6">
@@ -132,7 +133,11 @@ export default function LedgerStatementPage() {
                 }}
               >
                 <SelectTrigger id="account" className="w-full">
-                  <SelectValue placeholder="-- Select Account --" />
+                  <SelectValue placeholder="-- Select Account --">
+                    {selectedAccount
+                      ? `${selectedAccount.code} — ${selectedAccount.name}`
+                      : "-- Select Account --"}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {accounts.map((a) => (
@@ -153,7 +158,9 @@ export default function LedgerStatementPage() {
                 }
               >
                 <SelectTrigger id="party" className="w-full">
-                  <SelectValue />
+                  <SelectValue>
+                    {selectedParty ? selectedParty.name : "All Parties"}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__all__">All Parties</SelectItem>
