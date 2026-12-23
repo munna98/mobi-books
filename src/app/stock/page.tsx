@@ -15,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Package, Smartphone } from "lucide-react";
+import { formatEnumLabel } from "@/lib/utils";
 
 interface PhoneUnitRow {
   id: string;
@@ -258,7 +259,7 @@ export default function StockPage() {
                       variant={statusFilter === s ? "default" : "outline"}
                       onClick={() => setStatusFilter(s)}
                     >
-                      {s}
+                      {formatEnumLabel(s)}
                     </Button>
                   ))}
                 </div>
@@ -300,7 +301,7 @@ export default function StockPage() {
                             <Badge
                               variant={u.status === "IN_STOCK" ? "default" : "secondary"}
                             >
-                              {u.status}
+                              {formatEnumLabel(u.status)}
                             </Badge>
                           </TableCell>
                           <TableCell className="font-mono text-xs">

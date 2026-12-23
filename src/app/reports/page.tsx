@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatEnumLabel } from "@/lib/utils";
 import {
   Table,
   TableBody,
@@ -119,7 +120,7 @@ export default function BusinessReportsPage() {
                     {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                     {data.salesByType.map((r: any) => (
                       <TableRow key={r.itemType}>
-                        <TableCell className="font-medium">{r.itemType}</TableCell>
+                        <TableCell className="font-medium">{formatEnumLabel(r.itemType)}</TableCell>
                         <TableCell className="text-right">{r.qty}</TableCell>
                         <TableCell className="text-right">{fmt(r.taxablePaise)}</TableCell>
                         <TableCell className="text-right">{fmt(r.gstPaise)}</TableCell>
@@ -194,7 +195,7 @@ export default function BusinessReportsPage() {
                       <TableRow key={p.imei}>
                         <TableCell className="font-mono text-xs">{p.imei}</TableCell>
                         <TableCell>{p.model}</TableCell>
-                        <TableCell><Badge variant="outline">{p.itemType}</Badge></TableCell>
+                        <TableCell><Badge variant="outline">{formatEnumLabel(p.itemType)}</Badge></TableCell>
                         <TableCell>{p.purchaseDate.slice(0, 10)}</TableCell>
                         <TableCell>
                           <Badge variant={p.ageDays > 60 ? "destructive" : "secondary"}>
@@ -485,7 +486,7 @@ export default function BusinessReportsPage() {
                       <TableRow key={j.id}>
                         <TableCell className="font-mono text-xs">{j.jobNumber}</TableCell>
                         <TableCell>{j.deviceModel}</TableCell>
-                        <TableCell><Badge variant="outline">{j.status}</Badge></TableCell>
+                        <TableCell><Badge variant="outline">{formatEnumLabel(j.status)}</Badge></TableCell>
                         <TableCell className="text-right">{fmt(j.serviceChargePaise)}</TableCell>
                       </TableRow>
                     ))}
@@ -513,7 +514,7 @@ export default function BusinessReportsPage() {
                     {data.repairsAndReturns.returns.map((r: any) => (
                       <TableRow key={r.id}>
                         <TableCell className="font-mono text-xs">{r.voucherNumber}</TableCell>
-                        <TableCell><Badge variant="outline">{r.voucherType}</Badge></TableCell>
+                        <TableCell><Badge variant="outline">{formatEnumLabel(r.voucherType)}</Badge></TableCell>
                         <TableCell>{r.voucherDate.slice(0, 10)}</TableCell>
                         <TableCell className="text-right font-semibold">{fmt(r.totalPaise)}</TableCell>
                       </TableRow>

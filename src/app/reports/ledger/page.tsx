@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { formatEnumLabel } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -231,7 +232,7 @@ export default function LedgerStatementPage() {
                     <TableRow key={r.entryId}>
                       <TableCell>{r.voucherDate.slice(0, 10)}</TableCell>
                       <TableCell className="font-mono text-xs">{r.voucherNumber}</TableCell>
-                      <TableCell className="text-xs">{r.voucherType}</TableCell>
+                      <TableCell className="text-xs">{formatEnumLabel(r.voucherType)}</TableCell>
                       <TableCell className="text-sm">
                         {r.partyName ? `${r.partyName} — ` : ""}
                         {r.narration || "—"}

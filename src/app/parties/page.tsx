@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { formatEnumLabel } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -186,7 +187,7 @@ export default function PartiesPage() {
                 <TableRow key={p.id}>
                   <TableCell className="font-medium">{p.name}</TableCell>
                   <TableCell>
-                    <Badge variant="outline">{p.partyType}</Badge>
+                    <Badge variant="outline">{formatEnumLabel(p.partyType)}</Badge>
                   </TableCell>
                   <TableCell className="text-sm text-slate-600">{p.account.name}</TableCell>
                   <TableCell>{p.phone || "—"}</TableCell>

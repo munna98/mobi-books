@@ -125,3 +125,67 @@ export function computeMarginSchemeGst(
     totalGstPaise,
   };
 }
+
+export type ResolvedTaxScheme = "NORMAL" | "MARGIN_SCHEME" | "EXEMPT";
+
+export interface TaxSlabLike {
+  id: string;
+  rateBps: number;
+  scheme: ResolvedTaxScheme;
+}
+
+export interface ResolvedItemTax {
+  taxSlabId: string | null;
+  rateBps: number;
+  scheme: ResolvedTaxScheme;
+}
+
+/**
+ * Resolves the effective tax slab, scheme, and rateBps for an ItemMaster.
+ * Falls back to item.gstRateBps (and USED_PHONE_MARGIN_GST_RATE_BPS for used phones)
+ * if no TaxSlab is linked yet.
+ */
+export function resolveItemTaxFromData(
+  item: {
+    itemType: string;
+    gstRateBps: number;
+    taxSlab?: TaxSlabLike | null;
+  },
+  defaultMarginSlab?: TaxSlabLike | null
+): ResolvedItemTax {
+  if (item.itemType === "USED_PHONE") {
+    if (item.taxSlab && item.taxSlab.scheme === "MARGIN_SCHEME") {
+      return {
+        taxSlabId: item.taxSlab.id,
+        rateBps: item.taxSlab.rateBps,
+        scheme: "MARGIN_SCHEME",
+      };
+    }
+    if (defaultMarginSlab) {
+      return {
+        taxSlabId: defaultMarginSlab.id,
+        rateBps: defaultMarginSlab.rateBps,
+        scheme: "MARGIN_SCHEME",
+      };
+    }
+    return {
+      taxSlabId: item.taxSlab?.id ?? null,
+      rateBps: USED_PHONE_MARGIN_GST_RATE_BPS,
+      scheme: "MARGIN_SCHEME",
+    };
+  }
+
+  if (item.taxSlab) {
+    return {
+      taxSlabId: item.taxSlab.id,
+      rateBps: item.taxSlab.scheme === "EXEMPT" ? 0 : item.taxSlab.rateBps,
+      scheme: item.taxSlab.scheme,
+    };
+  }
+
+  return {
+    taxSlabId: null,
+    rateBps: item.gstRateBps,
+    scheme: item.gstRateBps <= 0 ? "EXEMPT" : "NORMAL",
+  };
+}

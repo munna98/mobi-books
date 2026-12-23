@@ -1,4 +1,4 @@
-import { PrismaClient, AccountType, AccountSubGroup, UserRole } from "@prisma/client";
+import { PrismaClient, AccountType, AccountSubGroup, UserRole, TaxScheme } from "@prisma/client";
 import { hashPin } from "../src/lib/auth";
 
 const prisma = new PrismaClient();
@@ -93,10 +93,118 @@ export async function seedChartOfAccounts(client: PrismaClient = prisma) {
   }
 }
 
+export interface SeedTaxSlab {
+  code: string;
+  name: string;
+  scheme: TaxScheme;
+  rateBps: number;
+  isSystem: boolean;
+  description: string;
+}
+
+export const DEFAULT_TAX_SLABS: SeedTaxSlab[] = [
+  {
+    code: "GST_18",
+    name: "GST 18%",
+    scheme: "NORMAL",
+    rateBps: 1800,
+    isSystem: true,
+    description: "Standard 18% GST for new mobile phones, accessories & repair services",
+  },
+  {
+    code: "GST_5",
+    name: "GST 5%",
+    scheme: "NORMAL",
+    rateBps: 500,
+    isSystem: true,
+    description: "5% GST slab",
+  },
+  {
+    code: "GST_0",
+    name: "GST 0%",
+    scheme: "EXEMPT",
+    rateBps: 0,
+    isSystem: true,
+    description: "Zero-rated or GST exempt items",
+  },
+];
+
+export async function seedTaxSlabs(client: PrismaClient = prisma) {
+  // Remove deprecated slabs if unused (otherwise deactivate)
+  for (const deprecatedCode of ["GST_12", "GST_28", "MARGIN_18"]) {
+    const dep = await client.taxSlab.findUnique({
+      where: { code: deprecatedCode },
+      include: { _count: { select: { items: true, purchaseLines: true, saleLines: true } } },
+    });
+    if (dep) {
+      if (deprecatedCode === "MARGIN_18" && dep._count.items > 0) {
+        const exempt = await client.taxSlab.findUnique({ where: { code: "GST_0" } });
+        await client.itemMaster.updateMany({
+          where: { taxSlabId: dep.id },
+          data: { taxSlabId: exempt?.id ?? null, gstRateBps: 0 },
+        });
+      }
+      const inUse = dep._count.purchaseLines + dep._count.saleLines > 0;
+      if (inUse) {
+        await client.taxSlab.update({ where: { id: dep.id }, data: { isActive: false } });
+      } else {
+        await client.taxSlab.delete({ where: { id: dep.id } });
+      }
+    }
+  }
+
+  for (const slab of DEFAULT_TAX_SLABS) {
+    await client.taxSlab.upsert({
+      where: { code: slab.code },
+      update: {
+        name: slab.name,
+        isSystem: slab.isSystem,
+        description: slab.description,
+      },
+      create: {
+        code: slab.code,
+        name: slab.name,
+        scheme: slab.scheme,
+        rateBps: slab.rateBps,
+        isSystem: slab.isSystem,
+        description: slab.description,
+      },
+    });
+  }
+
+  // Backfill any legacy ItemMaster rows without a taxSlabId
+  const slabs = await client.taxSlab.findMany();
+  const byRate = new Map<number, string>();
+  let exemptSlabId: string | undefined;
+  for (const s of slabs) {
+    if (s.scheme === "EXEMPT") exemptSlabId = s.id;
+    else if (!byRate.has(s.rateBps)) byRate.set(s.rateBps, s.id);
+  }
+
+  const unlinked = await client.itemMaster.findMany({ where: { taxSlabId: null } });
+  for (const item of unlinked) {
+    let targetId: string | undefined;
+    if (item.itemType === "USED_PHONE" || item.gstRateBps === 0) {
+      targetId = exemptSlabId;
+    } else {
+      targetId = byRate.get(item.gstRateBps);
+    }
+    if (targetId) {
+      await client.itemMaster.update({
+        where: { id: item.id },
+        data: { taxSlabId: targetId },
+      });
+    }
+  }
+}
+
 async function main() {
   await seedChartOfAccounts(prisma);
+  await seedTaxSlabs(prisma);
   await seedDefaultUsers(prisma);
-  console.log(`Seeded ${DEFAULT_ACCOUNTS.length} ledger accounts and default users.`);
+  console.log(
+    `Seeded ${DEFAULT_ACCOUNTS.length} ledger accounts, ${DEFAULT_TAX_SLABS.length} tax slabs, and default users.`
+  );
 }
 
 export async function seedDefaultUsers(client: PrismaClient = prisma) {

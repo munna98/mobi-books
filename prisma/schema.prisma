@@ -90,6 +90,12 @@ enum UserRole {
   COUNTER_STAFF
 }
 
+enum TaxScheme {
+  NORMAL
+  MARGIN_SCHEME
+  EXEMPT
+}
+
 model LedgerAccount {
   id             String          @id @default(cuid())
   code           String          @unique
@@ -219,6 +225,26 @@ model BillAllocation {
   @@map("bill_allocations")
 }
 
+model TaxSlab {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  name        String
+  scheme      TaxScheme @default(NORMAL)
+  rateBps     Int
+  isSystem    Boolean   @default(false)
+  isActive    Boolean   @default(true)
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  items         ItemMaster[]
+  purchaseLines PurchaseLine[]
+  saleLines     SaleLine[]
+
+  @@index([scheme, isActive])
+  @@map("tax_slabs")
+}
+
 model ItemMaster {
   id               String   @id @default(cuid())
   name             String
@@ -228,13 +254,15 @@ model ItemMaster {
   sku              String?  @unique
   barcode          String?  @unique
   hsnSacCode       String?
-  gstRateBps       Int      @default(1800) // 1800 = 18.00%
+  taxSlabId        String?
+  gstRateBps       Int      @default(1800) // Cached/fallback rate in basis points (1800 = 18.00%)
   stockQty         Int      @default(0)    // Quantity tracked for ACCESSORY
   avgCostPaise     BigInt   @default(0)
   defaultSalePaise BigInt?
   isActive         Boolean  @default(true)
   createdAt        DateTime @default(now())
 
+  taxSlab        TaxSlab?          @relation(fields: [taxSlabId], references: [id])
   phoneUnits     PhoneUnit[]
   purchaseLines  PurchaseLine[]
   saleLines      SaleLine[]
@@ -244,6 +272,7 @@ model ItemMaster {
 
   @@index([itemType])
   @@index([name])
+  @@index([taxSlabId])
   @@map("item_masters")
 }
 
@@ -283,6 +312,7 @@ model PurchaseLine {
   quantity       Int
   unitPricePaise BigInt
   taxablePaise   BigInt
+  taxSlabId      String?
   gstRateBps     Int
   cgstPaise      BigInt   @default(0)
   sgstPaise      BigInt   @default(0)
@@ -293,6 +323,7 @@ model PurchaseLine {
 
   voucher    Voucher    @relation(fields: [voucherId], references: [id])
   itemMaster ItemMaster @relation(fields: [itemMasterId], references: [id])
+  taxSlab    TaxSlab?   @relation(fields: [taxSlabId], references: [id])
 
   @@index([voucherId])
   @@index([itemMasterId])
@@ -346,6 +377,7 @@ model SaleLine {
   quantity       Int
   unitPricePaise BigInt      // Inclusive or taxable depending on invoice flow; stored clearly
   taxablePaise   BigInt      // Net revenue credited to Sales / Service Income
+  taxSlabId      String?
   gstRateBps     Int
   cgstPaise      BigInt      @default(0)
   sgstPaise      BigInt      @default(0)
@@ -358,6 +390,7 @@ model SaleLine {
 
   voucher    Voucher    @relation(fields: [voucherId], references: [id])
   itemMaster ItemMaster @relation(fields: [itemMasterId], references: [id])
+  taxSlab    TaxSlab?   @relation(fields: [taxSlabId], references: [id])
 
   @@index([voucherId])
   @@index([itemMasterId])

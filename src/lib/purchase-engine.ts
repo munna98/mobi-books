@@ -1,7 +1,7 @@
 import { ItemType, PrismaClient } from "@prisma/client";
 import { prisma } from "./prisma";
 import { postVoucher, LedgerLineInput } from "./voucher-engine";
-import { SHOP_STATE_CODE, splitNormalGst } from "./shop-config";
+import { SHOP_STATE_CODE, resolveItemTaxFromData, splitNormalGst } from "./shop-config";
 
 export interface SupplierPurchaseLineInput {
   itemMasterId: string;
@@ -111,6 +111,7 @@ export async function postSupplierPurchase(
       quantity: number;
       unitPricePaise: bigint;
       taxablePaise: bigint;
+      taxSlabId: string | null;
       gstRateBps: number;
       cgstPaise: bigint;
       sgstPaise: bigint;
@@ -123,6 +124,7 @@ export async function postSupplierPurchase(
     for (const line of input.lines) {
       const item = await tx.itemMaster.findUnique({
         where: { id: line.itemMasterId },
+        include: { taxSlab: true },
       });
       if (!item) throw new Error(`Item ${line.itemMasterId} not found.`);
       if (
@@ -149,8 +151,12 @@ export async function postSupplierPurchase(
       }
 
       const taxablePaise = line.unitPricePaise * BigInt(line.quantity);
+      const resolvedTax = resolveItemTaxFromData(item);
       // Used phones never claim Input GST credit
-      const effectiveGstBps = item.itemType === "USED_PHONE" ? 0 : item.gstRateBps;
+      const effectiveGstBps =
+        item.itemType === "USED_PHONE" || resolvedTax.scheme === "EXEMPT"
+          ? 0
+          : resolvedTax.rateBps;
       const gst = splitNormalGst(taxablePaise, effectiveGstBps, isInterState);
       const lineTotal = taxablePaise + gst.totalGstPaise;
 
@@ -172,6 +178,7 @@ export async function postSupplierPurchase(
         quantity: line.quantity,
         unitPricePaise: line.unitPricePaise,
         taxablePaise,
+        taxSlabId: item.itemType === "USED_PHONE" ? (item.taxSlab?.id ?? null) : resolvedTax.taxSlabId,
         gstRateBps: effectiveGstBps,
         cgstPaise: gst.cgstPaise,
         sgstPaise: gst.sgstPaise,
@@ -269,6 +276,7 @@ export async function postSupplierPurchase(
           quantity: pl.quantity,
           unitPricePaise: pl.unitPricePaise,
           taxablePaise: pl.taxablePaise,
+          taxSlabId: pl.taxSlabId,
           gstRateBps: pl.gstRateBps,
           cgstPaise: pl.cgstPaise,
           sgstPaise: pl.sgstPaise,
@@ -515,6 +523,7 @@ export async function postDebitNote(
     for (const line of input.lines) {
       const item = await tx.itemMaster.findUnique({
         where: { id: line.itemMasterId },
+        include: { taxSlab: true },
       });
       if (!item) throw new Error("Item not found.");
 

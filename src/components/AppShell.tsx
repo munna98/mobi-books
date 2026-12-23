@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { formatEnumLabel } from "@/lib/utils";
 import {
   BookOpen,
   FileSpreadsheet,
@@ -25,6 +26,7 @@ import {
   Sparkles,
   ArrowUpDown,
   LogIn,
+  Percent,
 } from "lucide-react";
 
 type Role = "OWNER" | "ACCOUNTANT" | "COUNTER_STAFF";
@@ -54,6 +56,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { href: "/stock/imeis", label: "Phone Stock", icon: Smartphone },
       { href: "/refurb", label: "Used Phone Refurb", icon: Sparkles },
       { href: "/items", label: "Products & Prices", icon: Package },
+      { href: "/tax-slabs", label: "Tax Slabs", icon: Percent, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/parties", label: "Customers & Suppliers", icon: Users },
       { href: "/emi", label: "EMI Payouts", icon: CreditCard, roles: ["OWNER", "ACCOUNTANT"] },
     ],
@@ -139,7 +142,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {user ? user.name : "Guest Mode"}
               </div>
               <div className="text-muted-foreground">
-                {user ? user.role : "Sign in for role lock"}
+                {user ? formatEnumLabel(user.role) : "Sign in for role lock"}
               </div>
             </div>
             <Link

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { formatEnumLabel } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -156,7 +157,7 @@ export default function DayBookPage() {
                 <div className="bg-slate-100 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-semibold">{v.voucherNumber}</span>
-                    <Badge variant="outline">{v.voucherType}</Badge>
+                    <Badge variant="outline">{formatEnumLabel(v.voucherType)}</Badge>
                     <span className="text-slate-600">{v.voucherDate.slice(0, 10)}</span>
                     {v.party && <span className="font-medium">• {v.party.name}</span>}
                   </div>

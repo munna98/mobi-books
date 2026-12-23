@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { formatEnumLabel } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -152,12 +153,12 @@ export default function AccountsPage() {
                 onValueChange={(v) => setSubGroup(v ?? "")}
               >
                 <SelectTrigger id="subGroup" className="w-full">
-                  <SelectValue />
+                  <SelectValue>{formatEnumLabel(subGroup)}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {SUB_GROUPS[accountType].map((sg) => (
                     <SelectItem key={sg} value={sg}>
-                      {sg}
+                      {formatEnumLabel(sg)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -207,7 +208,9 @@ export default function AccountsPage() {
                   <TableCell className="font-mono text-xs">{acc.code}</TableCell>
                   <TableCell className="font-medium">{acc.name}</TableCell>
                   <TableCell>{acc.accountType}</TableCell>
-                  <TableCell className="text-xs text-slate-600">{acc.subGroup}</TableCell>
+                  <TableCell className="text-xs text-slate-600">
+                    {formatEnumLabel(acc.subGroup)}
+                  </TableCell>
                   <TableCell className="space-x-1">
                     {acc.isSystem && <Badge variant="secondary">System</Badge>}
                     {acc.isPartyControl && <Badge variant="outline">Party Control</Badge>}

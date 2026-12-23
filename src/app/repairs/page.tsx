@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { formatEnumLabel } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -362,7 +363,7 @@ export default function RepairsPage() {
             variant={statusFilter === s ? "default" : "outline"}
             onClick={() => setStatusFilter(s)}
           >
-            {s}
+            {formatEnumLabel(s)}
           </Button>
         ))}
       </div>
@@ -376,7 +377,7 @@ export default function RepairsPage() {
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-sm">{job.jobNumber}</span>
                     <Badge variant={job.status === "DELIVERED" ? "default" : "secondary"}>
-                      {job.status}
+                      {formatEnumLabel(job.status)}
                     </Badge>
                     {job.deliveryVoucher && (
                       <Badge variant="outline" className="font-mono text-xs">

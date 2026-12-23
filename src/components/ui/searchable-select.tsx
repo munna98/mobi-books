@@ -21,6 +21,7 @@ interface SearchableSelectProps {
   emptyMessage?: string;
   disabled?: boolean;
   required?: boolean;
+  allowCustom?: boolean;
   className?: string;
   id?: string;
 }
@@ -34,6 +35,7 @@ export function SearchableSelect({
   emptyMessage = "No matching items found.",
   disabled = false,
   required = false,
+  allowCustom = false,
   className,
   id,
 }: SearchableSelectProps) {
@@ -53,23 +55,40 @@ export function SearchableSelect({
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const listRef = React.useRef<HTMLDivElement>(null);
 
-  const selectedOption = React.useMemo(
-    () => options.find((opt) => opt.value === value),
-    [options, value]
-  );
+  const selectedOption = React.useMemo(() => {
+    const found = options.find((opt) => opt.value === value);
+    if (found) return found;
+    if (allowCustom && value) return { value, label: value };
+    return undefined;
+  }, [options, value, allowCustom]);
 
   const filteredOptions = React.useMemo(() => {
-    const tokens = query
-      .trim()
+    const trimmed = query.trim();
+    const tokens = trimmed
       .toLowerCase()
       .split(/\s+/)
       .filter(Boolean);
-    if (tokens.length === 0) return options;
-    return options.filter((opt) => {
-      const haystack = `${opt.label} ${opt.keywords ?? ""}`.toLowerCase();
-      return tokens.every((token) => haystack.includes(token));
-    });
-  }, [options, query]);
+    const matches =
+      tokens.length === 0
+        ? options
+        : options.filter((opt) => {
+            const haystack = `${opt.label} ${opt.keywords ?? ""}`.toLowerCase();
+            return tokens.every((token) => haystack.includes(token));
+          });
+
+    if (
+      allowCustom &&
+      trimmed &&
+      !options.some((opt) => opt.label.toLowerCase() === trimmed.toLowerCase() || opt.value.toLowerCase() === trimmed.toLowerCase())
+    ) {
+      return [
+        ...matches,
+        { value: trimmed, label: `Use "${trimmed}"` },
+      ];
+    }
+
+    return matches;
+  }, [options, query, allowCustom]);
 
   const updatePosition = React.useCallback(() => {
     const trigger = triggerRef.current;

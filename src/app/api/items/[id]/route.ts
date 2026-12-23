@@ -1,0 +1,81 @@
+import { NextRequest } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { rupeesToPaise } from "@/lib/money";
+import { jsonError, jsonOk } from "@/lib/serialize";
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const existing = await prisma.itemMaster.findUnique({ where: { id } });
+    if (!existing) {
+      return jsonError("Item not found.", 404);
+    }
+
+    const body = await req.json();
+    const name = body.name !== undefined ? String(body.name).trim() : existing.name;
+    if (!name) {
+      return jsonError("Item name cannot be empty.");
+    }
+
+    const defaultSalePaise =
+      body.defaultSaleRupees !== undefined
+        ? String(body.defaultSaleRupees).trim()
+          ? rupeesToPaise(String(body.defaultSaleRupees))
+          : null
+        : existing.defaultSalePaise;
+
+    let taxSlabId = existing.taxSlabId;
+    let gstRateBps = existing.gstRateBps;
+    if (body.taxSlabId !== undefined) {
+      const nextSlabId = body.taxSlabId ? String(body.taxSlabId).trim() : null;
+      if (nextSlabId) {
+        const slab = await prisma.taxSlab.findUnique({ where: { id: nextSlabId } });
+        if (!slab) {
+          return jsonError("Selected tax slab not found.");
+        }
+        taxSlabId = slab.id;
+        gstRateBps = slab.scheme === "EXEMPT" ? 0 : slab.rateBps;
+      } else {
+        taxSlabId = null;
+      }
+    }
+
+    const item = await prisma.itemMaster.update({
+      where: { id },
+      data: {
+        name,
+        brand:
+          body.brand !== undefined
+            ? String(body.brand).trim() || null
+            : existing.brand,
+        model:
+          body.model !== undefined
+            ? String(body.model).trim() || null
+            : existing.model,
+        sku:
+          body.sku !== undefined ? String(body.sku).trim() || null : existing.sku,
+        barcode:
+          body.barcode !== undefined
+            ? String(body.barcode).trim() || null
+            : existing.barcode,
+        hsnSacCode:
+          body.hsnSacCode !== undefined
+            ? String(body.hsnSacCode).trim() || null
+            : existing.hsnSacCode,
+        taxSlabId,
+        gstRateBps,
+        defaultSalePaise,
+      },
+      include: { taxSlab: true },
+    });
+    return jsonOk({ item });
+  } catch (err) {
+    return jsonError(
+      err instanceof Error ? err.message : "Failed to update item",
+      400
+    );
+  }
+}

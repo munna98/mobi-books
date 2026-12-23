@@ -13,6 +13,7 @@ export async function GET(req: NextRequest) {
         ...(itemType ? { itemType } : {}),
       },
       include: {
+        taxSlab: true,
         _count: {
           select: {
             phoneUnits: { where: { status: "IN_STOCK" } },
@@ -36,8 +37,29 @@ export async function POST(req: NextRequest) {
       return jsonError("name and itemType are required.");
     }
 
-    const gstRatePercent = Number(body.gstRatePercent ?? (itemType === "USED_PHONE" ? 0 : 18));
-    const gstRateBps = Math.round(gstRatePercent * 100);
+    let taxSlabId: string | null = body.taxSlabId ? String(body.taxSlabId).trim() : null;
+    let gstRateBps: number;
+
+    if (taxSlabId) {
+      const slab = await prisma.taxSlab.findUnique({ where: { id: taxSlabId } });
+      if (!slab) {
+        return jsonError("Selected tax slab not found.");
+      }
+      gstRateBps = slab.scheme === "EXEMPT" ? 0 : slab.rateBps;
+    } else {
+      const gstRatePercent = Number(body.gstRatePercent ?? (itemType === "USED_PHONE" ? 0 : 18));
+      gstRateBps = Math.round(gstRatePercent * 100);
+      const defaultCode =
+        itemType === "USED_PHONE" || gstRateBps === 0
+          ? "GST_0"
+          : `GST_${Math.round(gstRateBps / 100)}`;
+      const fallbackSlab = await prisma.taxSlab.findUnique({ where: { code: defaultCode } });
+      if (fallbackSlab) {
+        taxSlabId = fallbackSlab.id;
+        gstRateBps = fallbackSlab.scheme === "EXEMPT" ? 0 : fallbackSlab.rateBps;
+      }
+    }
+
     const defaultSalePaise = body.defaultSaleRupees
       ? rupeesToPaise(String(body.defaultSaleRupees))
       : null;
@@ -51,9 +73,11 @@ export async function POST(req: NextRequest) {
         sku: body.sku ? String(body.sku).trim() : null,
         barcode: body.barcode ? String(body.barcode).trim() : null,
         hsnSacCode: body.hsnSacCode ? String(body.hsnSacCode).trim() : null,
+        taxSlabId,
         gstRateBps,
         defaultSalePaise,
       },
+      include: { taxSlab: true },
     });
     return jsonOk({ item }, 201);
   } catch (err) {

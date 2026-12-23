@@ -3,8 +3,8 @@ import { prisma } from "./prisma";
 import { postVoucher, LedgerLineInput } from "./voucher-engine";
 import {
   SHOP_STATE_CODE,
-  USED_PHONE_MARGIN_GST_RATE_BPS,
   computeMarginSchemeGst,
+  resolveItemTaxFromData,
   splitInclusiveNormalGst,
   splitNormalGst,
 } from "./shop-config";
@@ -112,6 +112,11 @@ export async function postSalesInvoice(
     let totalIgst = 0n;
     let grandTotal = 0n;
 
+    const defaultMarginSlab = await tx.taxSlab.findFirst({
+      where: { scheme: "MARGIN_SCHEME", isActive: true },
+      orderBy: { createdAt: "asc" },
+    });
+
     const preparedLines: Array<{
       itemMasterId: string;
       itemType: ItemType;
@@ -120,6 +125,7 @@ export async function postSalesInvoice(
       quantity: number;
       unitPricePaise: bigint;
       taxablePaise: bigint;
+      taxSlabId: string | null;
       gstRateBps: number;
       cgstPaise: bigint;
       sgstPaise: bigint;
@@ -134,6 +140,7 @@ export async function postSalesInvoice(
     for (const line of input.lines) {
       const item = await tx.itemMaster.findUnique({
         where: { id: line.itemMasterId },
+        include: { taxSlab: true },
       });
       if (!item) throw new Error(`Item ${line.itemMasterId} not found.`);
       if (line.unitPricePaise <= 0n) {
@@ -177,6 +184,7 @@ export async function postSalesInvoice(
         costPaise = item.avgCostPaise * BigInt(line.quantity);
       }
 
+      const resolvedTax = resolveItemTaxFromData(item, defaultMarginSlab);
       const lineGrossOrBase = line.unitPricePaise * BigInt(line.quantity);
       let taxablePaise = 0n;
       let cgstPaise = 0n;
@@ -184,10 +192,10 @@ export async function postSalesInvoice(
       let igstPaise = 0n;
       let lineTotal = 0n;
       let marginPaise = 0n;
-      let gstRateBps = item.gstRateBps;
+      const gstRateBps = resolvedTax.rateBps;
+      const taxSlabId = resolvedTax.taxSlabId;
 
-      if (item.itemType === "USED_PHONE") {
-        gstRateBps = USED_PHONE_MARGIN_GST_RATE_BPS;
+      if (resolvedTax.scheme === "MARGIN_SCHEME") {
         const marginRes = computeMarginSchemeGst(
           lineGrossOrBase,
           costPaise,
@@ -205,7 +213,7 @@ export async function postSalesInvoice(
         if (includesGst) {
           const split = splitInclusiveNormalGst(
             lineGrossOrBase,
-            item.gstRateBps,
+            gstRateBps,
             isInterState
           );
           taxablePaise = split.taxablePaise;
@@ -214,7 +222,7 @@ export async function postSalesInvoice(
           igstPaise = split.igstPaise;
           lineTotal = lineGrossOrBase;
         } else {
-          const split = splitNormalGst(lineGrossOrBase, item.gstRateBps, isInterState);
+          const split = splitNormalGst(lineGrossOrBase, gstRateBps, isInterState);
           taxablePaise = lineGrossOrBase;
           cgstPaise = split.cgstPaise;
           sgstPaise = split.sgstPaise;
@@ -238,6 +246,7 @@ export async function postSalesInvoice(
         quantity: line.quantity,
         unitPricePaise: line.unitPricePaise,
         taxablePaise,
+        taxSlabId,
         gstRateBps,
         cgstPaise,
         sgstPaise,
@@ -376,6 +385,7 @@ export async function postSalesInvoice(
           quantity: sl.quantity,
           unitPricePaise: sl.unitPricePaise,
           taxablePaise: sl.taxablePaise,
+          taxSlabId: sl.taxSlabId,
           gstRateBps: sl.gstRateBps,
           cgstPaise: sl.cgstPaise,
           sgstPaise: sl.sgstPaise,

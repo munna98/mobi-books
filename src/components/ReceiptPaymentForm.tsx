@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { formatEnumLabel } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -272,7 +273,7 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
                     <SelectContent>
                       {parties.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
-                          {p.name} ({p.partyType})
+                          {p.name} ({formatEnumLabel(p.partyType)})
                         </SelectItem>
                       ))}
                     </SelectContent>

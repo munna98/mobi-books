@@ -210,12 +210,14 @@ export async function deliverRepairJobCard(
   if (!serviceItemId) {
     let svc = await client.itemMaster.findFirst({ where: { itemType: "SERVICE" } });
     if (!svc) {
+      const defaultSlab = await client.taxSlab.findUnique({ where: { code: "GST_18" } });
       svc = await client.itemMaster.create({
         data: {
           name: "Mobile Repair Service",
           itemType: "SERVICE",
           hsnSacCode: "9987",
-          gstRateBps: 1800,
+          taxSlabId: defaultSlab?.id ?? null,
+          gstRateBps: defaultSlab?.rateBps ?? 1800,
         },
       });
     }

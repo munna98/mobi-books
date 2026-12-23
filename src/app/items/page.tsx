@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
   TableBody,
@@ -15,9 +16,31 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Headphones, RefreshCw, Smartphone, Wrench } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Headphones,
+  Pencil,
+  RefreshCw,
+  Search,
+  Smartphone,
+  Wrench,
+  X,
+} from "lucide-react";
+import { CameraImeiScanner } from "@/components/CameraImeiScanner";
+import { formatEnumLabel } from "@/lib/utils";
 
 type ItemTypeKey = "NEW_PHONE" | "USED_PHONE" | "ACCESSORY" | "SERVICE";
+
+interface TaxSlabOption {
+  id: string;
+  code: string;
+  name: string;
+  scheme: "NORMAL" | "MARGIN_SCHEME" | "EXEMPT";
+  rateBps: number;
+}
 
 interface Item {
   id: string;
@@ -28,6 +51,8 @@ interface Item {
   sku: string | null;
   barcode: string | null;
   hsnSacCode: string | null;
+  taxSlabId: string | null;
+  taxSlab?: TaxSlabOption | null;
   gstRateBps: number;
   stockQty: number;
   defaultSalePaise: string | null;
@@ -114,7 +139,9 @@ function fmtRupees(paiseStr: string | null): string {
 
 export default function ItemsPage() {
   const [items, setItems] = useState<Item[]>([]);
+  const [slabs, setSlabs] = useState<TaxSlabOption[]>([]);
   const [filterType, setFilterType] = useState<"ALL" | ItemTypeKey>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [activeType, setActiveType] = useState<ItemTypeKey>("NEW_PHONE");
   const [name, setName] = useState("");
@@ -123,13 +150,40 @@ export default function ItemsPage() {
   const [sku, setSku] = useState("");
   const [barcode, setBarcode] = useState("");
   const [hsnSacCode, setHsnSacCode] = useState(TYPE_CONFIG.NEW_PHONE.defaultCode);
-  const [gstRatePercent, setGstRatePercent] = useState(TYPE_CONFIG.NEW_PHONE.defaultGst);
+  const [taxSlabId, setTaxSlabId] = useState("");
   const [defaultSaleRupees, setDefaultSaleRupees] = useState("");
+  const [alsoCreateUsed, setAlsoCreateUsed] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Inline edit state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editBrand, setEditBrand] = useState("");
+  const [editBarcode, setEditBarcode] = useState("");
+  const [editTaxSlabId, setEditTaxSlabId] = useState("");
+  const [editPriceRupees, setEditPriceRupees] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+
   const cfg = TYPE_CONFIG[activeType];
+
+  function pickDefaultSlabId(list: TaxSlabOption[], itemType: ItemTypeKey): string {
+    if (itemType === "USED_PHONE") {
+      return (
+        list.find((s) => s.code === "GST_0")?.id ??
+        list[0]?.id ??
+        ""
+      );
+    }
+    return (
+      list.find((s) => s.code === "GST_18")?.id ??
+      list.find((s) => s.scheme === "NORMAL")?.id ??
+      list[0]?.id ??
+      ""
+    );
+  }
 
   async function loadItems() {
     const res = await fetch("/api/items");
@@ -137,15 +191,72 @@ export default function ItemsPage() {
     if (res.ok) setItems(data.items ?? []);
   }
 
+  async function loadSlabs() {
+    const res = await fetch("/api/tax-slabs");
+    const data = await res.json();
+    if (res.ok) {
+      const list: TaxSlabOption[] = data.slabs ?? [];
+      setSlabs(list);
+      setTaxSlabId((prev) => prev || pickDefaultSlabId(list, activeType));
+    }
+  }
+
   useEffect(() => {
     loadItems();
+    loadSlabs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const DEFAULT_BRANDS = [
+    "Apple",
+    "Samsung",
+    "OnePlus",
+    "Xiaomi",
+    "Redmi",
+    "Vivo",
+    "Oppo",
+    "Realme",
+    "Motorola",
+    "Google",
+    "Nothing",
+    "Poco",
+    "iQOO",
+    "Nokia",
+    "boAt",
+    "JBL",
+    "Anker",
+    "SanDisk",
+  ];
+
+  const brandMap = new Map<string, string>();
+  for (const b of DEFAULT_BRANDS) {
+    brandMap.set(b.toLowerCase(), b);
+  }
+  for (const i of items) {
+    const trimmed = i.brand?.trim();
+    if (trimmed) {
+      brandMap.set(trimmed.toLowerCase(), trimmed);
+    }
+  }
+  const existingBrands = Array.from(brandMap.values()).sort((a, b) =>
+    a.localeCompare(b)
+  );
+
+  const similarItems =
+    name.trim().length >= 3
+      ? items
+          .filter((i) =>
+            i.name.toLowerCase().includes(name.trim().toLowerCase())
+          )
+          .slice(0, 3)
+      : [];
 
   function handleTabChange(nextType: string) {
     const t = nextType as ItemTypeKey;
     setActiveType(t);
     setHsnSacCode(TYPE_CONFIG[t].defaultCode);
-    setGstRatePercent(TYPE_CONFIG[t].defaultGst);
+    setTaxSlabId(pickDefaultSlabId(slabs, t));
+    if (t !== "NEW_PHONE") setAlsoCreateUsed(false);
     setError(null);
     setSuccess(null);
   }
@@ -167,7 +278,7 @@ export default function ItemsPage() {
           sku: cfg.showSkuBarcode ? sku : "",
           barcode: cfg.showSkuBarcode ? barcode : "",
           hsnSacCode,
-          gstRatePercent,
+          taxSlabId: taxSlabId || undefined,
           defaultSaleRupees: defaultSaleRupees.trim() || undefined,
         }),
       });
@@ -175,13 +286,36 @@ export default function ItemsPage() {
       if (!res.ok) {
         setError(data.error || "Failed to create item");
       } else {
+        let msg = `Added ${cfg.label}: ${data.item.name}`;
+        if (activeType === "NEW_PHONE" && alsoCreateUsed) {
+          const usedName = name.trim().toLowerCase().includes("used")
+            ? name.trim()
+            : `${name.trim()} (Used)`;
+          const usedSlabId = pickDefaultSlabId(slabs, "USED_PHONE");
+          const usedRes = await fetch("/api/items", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name: usedName,
+              itemType: "USED_PHONE",
+              brand,
+              model,
+              hsnSacCode: "8517",
+              taxSlabId: usedSlabId || undefined,
+            }),
+          });
+          if (usedRes.ok) {
+            msg += ` + Used variant (${usedName})`;
+          }
+        }
         setName("");
         setBrand("");
         setModel("");
         setSku("");
         setBarcode("");
         setDefaultSaleRupees("");
-        setSuccess(`Added ${cfg.label}: ${data.item.name}`);
+        setAlsoCreateUsed(false);
+        setSuccess(msg);
         await loadItems();
       }
     } finally {
@@ -189,8 +323,84 @@ export default function ItemsPage() {
     }
   }
 
-  const filtered =
-    filterType === "ALL" ? items : items.filter((i) => i.itemType === filterType);
+  async function handleClonePhone(item: Item) {
+    setError(null);
+    setSuccess(null);
+    const targetType: ItemTypeKey =
+      item.itemType === "NEW_PHONE" ? "USED_PHONE" : "NEW_PHONE";
+    const baseName = item.name.replace(/\s*\(Used\)\s*$/i, "").trim();
+    const targetName =
+      targetType === "USED_PHONE" ? `${baseName} (Used)` : baseName;
+    const res = await fetch("/api/items", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: targetName,
+        itemType: targetType,
+        brand: item.brand ?? "",
+        model: item.model ?? "",
+        hsnSacCode: item.hsnSacCode ?? "8517",
+        taxSlabId: pickDefaultSlabId(slabs, targetType) || undefined,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Failed to clone item");
+    } else {
+      setSuccess(`Cloned as ${TYPE_CONFIG[targetType].label}: ${data.item.name}`);
+      await loadItems();
+    }
+  }
+
+  function startEdit(item: Item) {
+    setEditingId(item.id);
+    setEditName(item.name);
+    setEditBrand(item.brand ?? "");
+    setEditBarcode(item.barcode ?? "");
+    setEditTaxSlabId(item.taxSlabId ?? "");
+    setEditPriceRupees(
+      item.defaultSalePaise ? (Number(item.defaultSalePaise) / 100).toFixed(2) : ""
+    );
+  }
+
+  async function saveEdit(id: string) {
+    setEditSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/items/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editName,
+          brand: editBrand,
+          barcode: editBarcode,
+          taxSlabId: editTaxSlabId || null,
+          defaultSaleRupees: editPriceRupees,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update item");
+      } else {
+        setEditingId(null);
+        setSuccess(`Updated ${data.item.name}`);
+        await loadItems();
+      }
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = items.filter((i) => {
+    if (filterType !== "ALL" && i.itemType !== filterType) return false;
+    if (!q) return true;
+    const haystack = [i.name, i.brand, i.model, i.sku, i.barcode]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(q);
+  });
 
   return (
     <div className="space-y-6">
@@ -227,44 +437,59 @@ export default function ItemsPage() {
             </TabsList>
           </Tabs>
 
-          <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <div className="md:col-span-2">
-              <Label htmlFor="name">{cfg.nameLabel}</Label>
-              <Input
-                id="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={cfg.namePlaceholder}
-                required
-              />
+          <form onSubmit={handleCreate} className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+              <div className={cfg.showBrand ? "md:col-span-5" : "md:col-span-8"}>
+                <Label htmlFor="name">{cfg.nameLabel}</Label>
+                <Input
+                  id="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={cfg.namePlaceholder}
+                  required
+                />
+                {similarItems.length > 0 && (
+                  <p className="text-xs text-amber-700 mt-1">
+                    Similar already exists:{" "}
+                    {similarItems.map((s) => `${s.name} (${TYPE_CONFIG[s.itemType].label})`).join(", ")}
+                  </p>
+                )}
+              </div>
+
+              {cfg.showBrand && (
+                <div className="md:col-span-3">
+                  <Label htmlFor="brand">Brand (optional)</Label>
+                  <SearchableSelect
+                    id="brand"
+                    value={brand}
+                    onValueChange={setBrand}
+                    placeholder="-- Select Brand --"
+                    searchPlaceholder="Search or type brand..."
+                    emptyMessage="Type to add a new brand."
+                    allowCustom
+                    options={existingBrands.map((b) => ({
+                      value: b,
+                      label: b,
+                    }))}
+                  />
+                </div>
+              )}
+
+              <div className="md:col-span-4">
+                <Label htmlFor="defaultSale">{cfg.priceLabel}</Label>
+                <Input
+                  id="defaultSale"
+                  type="number"
+                  step="0.01"
+                  value={defaultSaleRupees}
+                  onChange={(e) => setDefaultSaleRupees(e.target.value)}
+                  placeholder="Optional"
+                />
+              </div>
             </div>
 
-            {cfg.showBrand && (
-              <div>
-                <Label htmlFor="brand">Brand (optional)</Label>
-                <Input
-                  id="brand"
-                  value={brand}
-                  onChange={(e) => setBrand(e.target.value)}
-                  placeholder="e.g. Apple, Samsung"
-                />
-              </div>
-            )}
-
-            {cfg.showModel && (
-              <div>
-                <Label htmlFor="model">Model Code (optional)</Label>
-                <Input
-                  id="model"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder="e.g. A3090"
-                />
-              </div>
-            )}
-
             {cfg.showSkuBarcode && (
-              <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <Label htmlFor="sku">SKU (optional)</Label>
                   <Input
@@ -276,49 +501,90 @@ export default function ItemsPage() {
                 </div>
                 <div>
                   <Label htmlFor="barcode">Barcode (optional)</Label>
-                  <Input
-                    id="barcode"
-                    value={barcode}
-                    onChange={(e) => setBarcode(e.target.value)}
-                    placeholder="Scan or type barcode"
-                  />
+                  <div className="flex gap-1.5 items-center">
+                    <Input
+                      id="barcode"
+                      value={barcode}
+                      onChange={(e) => setBarcode(e.target.value)}
+                      placeholder="Scan or type barcode"
+                    />
+                    <CameraImeiScanner onDetected={(code) => setBarcode(code)} />
+                  </div>
                 </div>
-              </>
+              </div>
             )}
 
-            <div>
-              <Label htmlFor="hsn">{cfg.codeLabel}</Label>
-              <Input
-                id="hsn"
-                value={hsnSacCode}
-                onChange={(e) => setHsnSacCode(e.target.value)}
-              />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-4">
+                {activeType === "NEW_PHONE" && (
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4"
+                      checked={alsoCreateUsed}
+                      onChange={(e) => setAlsoCreateUsed(e.target.checked)}
+                    />
+                    Also create Used Phone variant
+                  </label>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+                >
+                  {showAdvanced ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                  Tax &amp; Details ({cfg.codeLabel}: {hsnSacCode || "—"} ·{" "}
+                  {slabs.find((s) => s.id === taxSlabId)?.name ?? "Default Slab"})
+                </button>
+              </div>
             </div>
 
-            <div>
-              <Label htmlFor="gst">GST Rate (%)</Label>
-              <Input
-                id="gst"
-                type="number"
-                step="0.01"
-                value={gstRatePercent}
-                onChange={(e) => setGstRatePercent(e.target.value)}
-              />
-            </div>
+            {showAdvanced && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 rounded-lg border bg-slate-50">
+                {cfg.showModel && (
+                  <div>
+                    <Label htmlFor="model" className="text-xs">Model Code (optional)</Label>
+                    <Input
+                      id="model"
+                      className="h-9 bg-white"
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                      placeholder="e.g. A3090"
+                    />
+                  </div>
+                )}
+                <div>
+                  <Label htmlFor="hsn" className="text-xs">{cfg.codeLabel}</Label>
+                  <Input
+                    id="hsn"
+                    className="h-9 bg-white"
+                    value={hsnSacCode}
+                    onChange={(e) => setHsnSacCode(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="tax-slab" className="text-xs">Tax Slab</Label>
+                  <select
+                    id="tax-slab"
+                    className="w-full h-9 rounded-md border border-input bg-white px-2.5 text-sm"
+                    value={taxSlabId}
+                    onChange={(e) => setTaxSlabId(e.target.value)}
+                  >
+                    {slabs.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
 
-            <div>
-              <Label htmlFor="defaultSale">{cfg.priceLabel}</Label>
-              <Input
-                id="defaultSale"
-                type="number"
-                step="0.01"
-                value={defaultSaleRupees}
-                onChange={(e) => setDefaultSaleRupees(e.target.value)}
-                placeholder="Optional"
-              />
-            </div>
-
-            <div className="md:col-span-4 flex items-center gap-3 pt-1">
+            <div className="flex items-center gap-3 pt-1">
               <Button type="submit" disabled={saving}>
                 {saving ? "Saving..." : cfg.buttonLabel}
               </Button>
@@ -330,20 +596,31 @@ export default function ItemsPage() {
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between flex-wrap gap-2">
+        <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <CardTitle className="text-base">Items ({filtered.length})</CardTitle>
-          <div className="flex gap-1.5 flex-wrap">
-            {(["ALL", "NEW_PHONE", "USED_PHONE", "ACCESSORY", "SERVICE"] as const).map((t) => (
-              <Button
-                key={t}
-                type="button"
-                size="sm"
-                variant={filterType === t ? "default" : "outline"}
-                onClick={() => setFilterType(t)}
-              >
-                {t}
-              </Button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-56">
+              <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5" />
+              <Input
+                className="pl-8 h-9"
+                placeholder="Search items..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <div className="flex gap-1.5 flex-wrap">
+              {(["ALL", "NEW_PHONE", "USED_PHONE", "ACCESSORY", "SERVICE"] as const).map((t) => (
+                <Button
+                  key={t}
+                  type="button"
+                  size="sm"
+                  variant={filterType === t ? "default" : "outline"}
+                  onClick={() => setFilterType(t)}
+                >
+                  {formatEnumLabel(t)}
+                </Button>
+              ))}
+            </div>
           </div>
         </CardHeader>
         <CardContent className="overflow-x-auto">
@@ -353,28 +630,100 @@ export default function ItemsPage() {
                 <TableHead>Name</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Brand / Model / SKU</TableHead>
-                <TableHead>GST %</TableHead>
+                <TableHead>Tax Slab</TableHead>
                 <TableHead className="text-right">Default Price</TableHead>
                 <TableHead className="text-right">In Stock</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.map((item) => {
+                const isEditing = editingId === item.id;
                 const meta = [item.brand, item.model, item.sku, item.barcode]
                   .filter(Boolean)
                   .join(" · ");
+                const isPhone =
+                  item.itemType === "NEW_PHONE" || item.itemType === "USED_PHONE";
                 return (
                   <TableRow key={item.id}>
-                    <TableCell className="font-medium">{item.name}</TableCell>
+                    <TableCell className="font-medium">
+                      {isEditing ? (
+                        <Input
+                          className="h-8 min-w-[160px]"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                        />
+                      ) : (
+                        item.name
+                      )}
+                    </TableCell>
                     <TableCell>
-                      <Badge variant="outline">{item.itemType}</Badge>
+                      <Badge variant="outline">{formatEnumLabel(item.itemType)}</Badge>
                     </TableCell>
                     <TableCell className="text-xs font-mono text-slate-600">
-                      {meta || "—"}
+                      {isEditing ? (
+                        <div className="flex gap-1.5">
+                          <SearchableSelect
+                            className="h-8 w-32 font-sans"
+                            value={editBrand}
+                            onValueChange={setEditBrand}
+                            placeholder="Brand"
+                            searchPlaceholder="Search or type..."
+                            emptyMessage="Type to add brand."
+                            allowCustom
+                            options={existingBrands.map((b) => ({
+                              value: b,
+                              label: b,
+                            }))}
+                          />
+                          {item.itemType === "ACCESSORY" && (
+                            <Input
+                              className="h-8 w-28"
+                              placeholder="Barcode"
+                              value={editBarcode}
+                              onChange={(e) => setEditBarcode(e.target.value)}
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        meta || "—"
+                      )}
                     </TableCell>
-                    <TableCell>{(item.gstRateBps / 100).toFixed(2)}%</TableCell>
+                    <TableCell>
+                      {isEditing ? (
+                        <select
+                          className="h-8 rounded-md border border-input bg-white px-2 text-xs"
+                          value={editTaxSlabId}
+                          onChange={(e) => setEditTaxSlabId(e.target.value)}
+                        >
+                          <option value="">Legacy ({(item.gstRateBps / 100).toFixed(0)}%)</option>
+                          {slabs.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : item.taxSlab ? (
+                        <span className="text-xs font-medium">{item.taxSlab.name}</span>
+                      ) : (
+                        <span className="text-xs text-slate-500">
+                          {(item.gstRateBps / 100).toFixed(2)}%
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
-                      {fmtRupees(item.defaultSalePaise)}
+                      {isEditing ? (
+                        <Input
+                          type="number"
+                          step="0.01"
+                          className="h-8 w-24 ml-auto text-right"
+                          placeholder="Price"
+                          value={editPriceRupees}
+                          onChange={(e) => setEditPriceRupees(e.target.value)}
+                        />
+                      ) : (
+                        fmtRupees(item.defaultSalePaise)
+                      )}
                     </TableCell>
                     <TableCell className="text-right font-semibold">
                       {item.itemType === "ACCESSORY"
@@ -382,6 +731,58 @@ export default function ItemsPage() {
                         : item.itemType === "SERVICE"
                         ? "—"
                         : `${item._count.phoneUnits} units`}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {isEditing ? (
+                        <div className="inline-flex gap-1">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={editSaving}
+                            onClick={() => saveEdit(item.id)}
+                            title="Save"
+                          >
+                            <Check className="w-4 h-4 text-emerald-600" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => setEditingId(null)}
+                            title="Cancel"
+                          >
+                            <X className="w-4 h-4 text-slate-500" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex gap-1">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => startEdit(item)}
+                            title="Edit item"
+                          >
+                            <Pencil className="w-4 h-4 text-slate-500" />
+                          </Button>
+                          {isPhone && (
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => handleClonePhone(item)}
+                              title={
+                                item.itemType === "NEW_PHONE"
+                                  ? "Clone as Used Phone"
+                                  : "Clone as New Phone"
+                              }
+                            >
+                              <Copy className="w-4 h-4 text-slate-500" />
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </TableCell>
                   </TableRow>
                 );
