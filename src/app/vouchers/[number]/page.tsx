@@ -302,6 +302,15 @@ export default function VoucherDetailPage() {
     navScope === "type" ? navigation?.nextByType ?? null : navigation?.nextAll ?? null;
 
   useEffect(() => {
+    if (prevTarget) {
+      router.prefetch(`/vouchers/${encodeURIComponent(prevTarget.voucherNumber)}`);
+    }
+    if (nextTarget) {
+      router.prefetch(`/vouchers/${encodeURIComponent(nextTarget.voucherNumber)}`);
+    }
+  }, [prevTarget, nextTarget, router]);
+
+  useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (editing) return;
       const el = e.target as HTMLElement | null;

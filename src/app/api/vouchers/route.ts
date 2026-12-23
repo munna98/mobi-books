@@ -16,32 +16,42 @@ export async function GET(req: NextRequest) {
     const taxStatus = req.nextUrl.searchParams.get("taxStatus"); // "POSTED" | "UNPOSTED" | null
     const rawLimit = Number(req.nextUrl.searchParams.get("limit") ?? "50");
     const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 100) : 50;
+    const compact = req.nextUrl.searchParams.get("compact") === "1";
 
-    const vouchers = await prisma.voucher.findMany({
-      where: {
-        tenantId: session.tenantId,
-        ...(voucherType ? { voucherType } : {}),
-        ...(taxStatus === "POSTED"
-          ? { taxPostedAt: { not: null } }
-          : taxStatus === "UNPOSTED"
-            ? { taxPostedAt: null }
-            : {}),
-        ...(q
-          ? {
-              OR: [
-                { voucherNumber: { contains: q, mode: "insensitive" } },
-                { referenceNo: { contains: q, mode: "insensitive" } },
-                { party: { name: { contains: q, mode: "insensitive" } } },
-              ],
-            }
+    const where = {
+      tenantId: session.tenantId,
+      ...(voucherType ? { voucherType } : {}),
+      ...(taxStatus === "POSTED"
+        ? { taxPostedAt: { not: null } }
+        : taxStatus === "UNPOSTED"
+          ? { taxPostedAt: null }
           : {}),
-      },
-      include: {
-        party: { select: { id: true, name: true, partyType: true } },
-      },
-      orderBy: [{ voucherDate: "desc" }, { createdAt: "desc" }],
-      take: limit,
-    });
+      ...(q
+        ? {
+            OR: [
+              { voucherNumber: { contains: q, mode: "insensitive" as const } },
+              { referenceNo: { contains: q, mode: "insensitive" as const } },
+              { party: { name: { contains: q, mode: "insensitive" as const } } },
+            ],
+          }
+        : {}),
+    };
+
+    const vouchers = compact
+      ? await prisma.voucher.findMany({
+          where,
+          select: { id: true, voucherNumber: true },
+          orderBy: [{ voucherDate: "desc" }, { createdAt: "desc" }],
+          take: limit,
+        })
+      : await prisma.voucher.findMany({
+          where,
+          include: {
+            party: { select: { id: true, name: true, partyType: true } },
+          },
+          orderBy: [{ voucherDate: "desc" }, { createdAt: "desc" }],
+          take: limit,
+        });
 
     return jsonOk({ vouchers });
   } catch (err) {

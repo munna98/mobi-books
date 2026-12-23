@@ -41,10 +41,11 @@ export default function VouchersLookupPage() {
   const router = useRouter();
   const [jumpNumber, setJumpNumber] = useState("");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("");
   const [taxFilter, setTaxFilter] = useState<"" | "UNPOSTED" | "POSTED">("");
   const [vouchers, setVouchers] = useState<VoucherListItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("type");
@@ -54,9 +55,17 @@ export default function VouchersLookupPage() {
   }, []);
 
   useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const paramsKey = `${debouncedQuery}|${typeFilter}|${taxFilter}`;
+  const loading = loadedKey !== paramsKey;
+
+  useEffect(() => {
     let ignore = false;
     const params = new URLSearchParams();
-    if (query.trim()) params.set("q", query.trim());
+    if (debouncedQuery) params.set("q", debouncedQuery);
     if (typeFilter) params.set("voucherType", typeFilter);
     if (taxFilter) params.set("taxStatus", taxFilter);
     fetch(`/api/vouchers?${params.toString()}`)
@@ -65,12 +74,12 @@ export default function VouchersLookupPage() {
         if (!ignore && ok) setVouchers(data.vouchers ?? []);
       })
       .finally(() => {
-        if (!ignore) setLoading(false);
+        if (!ignore) setLoadedKey(paramsKey);
       });
     return () => {
       ignore = true;
     };
-  }, [query, typeFilter, taxFilter]);
+  }, [debouncedQuery, typeFilter, taxFilter, paramsKey]);
 
   function handleJump(e: React.FormEvent) {
     e.preventDefault();

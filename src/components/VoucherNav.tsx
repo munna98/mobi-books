@@ -138,7 +138,9 @@ export function VoucherNav({
       return;
     }
     let ignore = false;
-    fetch(`/api/vouchers?voucherType=${encodeURIComponent(voucherType)}&limit=1`)
+    fetch(
+      `/api/vouchers?voucherType=${encodeURIComponent(voucherType)}&limit=1&compact=1`
+    )
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!ignore) {

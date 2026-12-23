@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { VoucherType } from "@prisma/client";
+import { Prisma, VoucherType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
 import { getFinancialYear, rupeesToPaise } from "@/lib/money";
@@ -13,99 +13,193 @@ function parseDate(dateStr: string): Date {
   return d;
 }
 
-const voucherDetailInclude = {
-  party: {
-    select: {
-      id: true,
-      name: true,
-      partyType: true,
-      phone: true,
-      gstin: true,
-      stateCode: true,
-    },
-  },
-  ledgerEntries: {
-    include: {
-      account: { select: { id: true, code: true, name: true } },
-      party: { select: { id: true, name: true } },
-    },
-    orderBy: { id: "asc" as const },
-  },
-  purchaseLines: {
-    include: {
-      itemMaster: { select: { id: true, name: true, itemType: true } },
-      taxSlab: { select: { id: true, name: true, rateBps: true } },
-    },
-  },
-  saleLines: {
-    include: {
-      itemMaster: { select: { id: true, name: true, itemType: true } },
-      taxSlab: { select: { id: true, name: true, rateBps: true } },
-    },
-  },
-  purchasedPhones: {
-    include: {
-      itemMaster: { select: { id: true, name: true } },
-    },
-  },
-  soldPhones: {
-    include: {
-      itemMaster: { select: { id: true, name: true } },
-    },
-  },
-  exchangeTradeIns: true,
-  emiRecord: {
-    include: {
-      financeCompany: { select: { id: true, name: true } },
-    },
-  },
-  walkInSeller: true,
-};
-
 async function findVoucherByIdOrNumber(tenantId: string, idOrNumber: string) {
   const key = decodeURIComponent(idOrNumber).trim();
   if (!key) return null;
-  return prisma.voucher.findFirst({
-    where: {
-      tenantId,
-      OR: [
-        { id: key },
-        { voucherNumber: { equals: key, mode: "insensitive" } },
-      ],
-    },
-    include: voucherDetailInclude,
-  });
+
+  // Fast path: hit the (tenantId, voucherNumber) unique index directly
+  const upperKey = key.toUpperCase();
+  const base =
+    (await prisma.voucher.findUnique({
+      where: { tenantId_voucherNumber: { tenantId, voucherNumber: upperKey } },
+    })) ??
+    (upperKey !== key
+      ? await prisma.voucher.findUnique({
+          where: { tenantId_voucherNumber: { tenantId, voucherNumber: key } },
+        })
+      : null) ??
+    (await prisma.voucher.findFirst({
+      where: {
+        tenantId,
+        OR: [
+          { id: key },
+          { voucherNumber: { equals: key, mode: "insensitive" } },
+        ],
+      },
+    }));
+
+  if (!base) return null;
+
+  const isPurchaseSide =
+    base.voucherType === "PURCHASE" || base.voucherType === "DEBIT_NOTE";
+  const isSaleSide =
+    base.voucherType === "SALES" || base.voucherType === "CREDIT_NOTE";
+
+  const [
+    party,
+    ledgerEntries,
+    purchaseLines,
+    saleLines,
+    purchasedPhones,
+    soldPhones,
+    exchangeTradeIns,
+    emiRecord,
+    walkInSeller,
+  ] = await Promise.all([
+    base.partyId
+      ? prisma.party.findUnique({
+          where: { id: base.partyId },
+          select: {
+            id: true,
+            name: true,
+            partyType: true,
+            phone: true,
+            gstin: true,
+            stateCode: true,
+          },
+        })
+      : Promise.resolve(null),
+    prisma.ledgerEntry.findMany({
+      where: { voucherId: base.id },
+      include: {
+        account: { select: { id: true, code: true, name: true } },
+        party: { select: { id: true, name: true } },
+      },
+      orderBy: { id: "asc" },
+    }),
+    isPurchaseSide
+      ? prisma.purchaseLine.findMany({
+          where: { voucherId: base.id },
+          include: {
+            itemMaster: { select: { id: true, name: true, itemType: true } },
+            taxSlab: { select: { id: true, name: true, rateBps: true } },
+          },
+        })
+      : Promise.resolve([]),
+    isSaleSide
+      ? prisma.saleLine.findMany({
+          where: { voucherId: base.id },
+          include: {
+            itemMaster: { select: { id: true, name: true, itemType: true } },
+            taxSlab: { select: { id: true, name: true, rateBps: true } },
+          },
+        })
+      : Promise.resolve([]),
+    isPurchaseSide
+      ? prisma.phoneUnit.findMany({
+          where: { purchaseVoucherId: base.id },
+          include: { itemMaster: { select: { id: true, name: true } } },
+        })
+      : Promise.resolve([]),
+    isSaleSide
+      ? prisma.phoneUnit.findMany({
+          where: { saleVoucherId: base.id },
+          include: { itemMaster: { select: { id: true, name: true } } },
+        })
+      : Promise.resolve([]),
+    isSaleSide
+      ? prisma.exchangeTradeIn.findMany({ where: { saleVoucherId: base.id } })
+      : Promise.resolve([]),
+    isSaleSide
+      ? prisma.emiRecord.findUnique({
+          where: { saleVoucherId: base.id },
+          include: { financeCompany: { select: { id: true, name: true } } },
+        })
+      : Promise.resolve(null),
+    isPurchaseSide
+      ? prisma.walkInSellerDetail.findUnique({ where: { voucherId: base.id } })
+      : Promise.resolve(null),
+  ]);
+
+  return {
+    ...base,
+    party,
+    ledgerEntries,
+    purchaseLines,
+    saleLines,
+    purchasedPhones,
+    soldPhones,
+    exchangeTradeIns,
+    emiRecord,
+    walkInSeller,
+  };
 }
 
-async function findAdjacentVoucher(
+interface AdjacentRow {
+  dir: "prevByType" | "nextByType" | "prevAll" | "nextAll";
+  voucherNumber: string;
+  voucherType: string;
+  voucherDate: Date;
+}
+
+async function findAdjacentVouchers(
   tenantId: string,
-  anchor: { id: string; voucherDate: Date; createdAt: Date; voucherType: VoucherType },
-  direction: "prev" | "next",
-  sameTypeOnly: boolean
+  anchor: { id: string; voucherDate: Date; createdAt: Date; voucherType: VoucherType }
 ) {
-  const op = direction === "prev" ? "lt" : "gt";
-  const sort = direction === "prev" ? "desc" : "asc";
-  return prisma.voucher.findFirst({
-    where: {
-      tenantId,
-      ...(sameTypeOnly ? { voucherType: anchor.voucherType } : {}),
-      OR: [
-        { voucherDate: { [op]: anchor.voucherDate } },
-        { voucherDate: anchor.voucherDate, createdAt: { [op]: anchor.createdAt } },
-        {
-          voucherDate: anchor.voucherDate,
-          createdAt: anchor.createdAt,
-          id: { [op]: anchor.id },
-        },
-      ],
-    },
-    orderBy: [{ voucherDate: sort }, { createdAt: sort }, { id: sort }],
-    select: {
-      voucherNumber: true,
-      voucherType: true,
-      voucherDate: true,
-    },
-  });
+  const rows = await prisma.$queryRaw<AdjacentRow[]>(Prisma.sql`
+    SELECT dir, "voucherNumber", "voucherType"::text AS "voucherType", "voucherDate" FROM (
+      SELECT 'prevByType' AS dir, "voucherNumber", "voucherType", "voucherDate"
+      FROM "vouchers"
+      WHERE "tenantId" = ${tenantId}
+        AND "voucherType" = ${anchor.voucherType}::"VoucherType"
+        AND ("voucherDate", "createdAt", id) < (${anchor.voucherDate}::date, ${anchor.createdAt}, ${anchor.id})
+      ORDER BY "voucherDate" DESC, "createdAt" DESC, id DESC
+      LIMIT 1
+    ) pbt
+    UNION ALL
+    SELECT dir, "voucherNumber", "voucherType"::text AS "voucherType", "voucherDate" FROM (
+      SELECT 'nextByType' AS dir, "voucherNumber", "voucherType", "voucherDate"
+      FROM "vouchers"
+      WHERE "tenantId" = ${tenantId}
+        AND "voucherType" = ${anchor.voucherType}::"VoucherType"
+        AND ("voucherDate", "createdAt", id) > (${anchor.voucherDate}::date, ${anchor.createdAt}, ${anchor.id})
+      ORDER BY "voucherDate" ASC, "createdAt" ASC, id ASC
+      LIMIT 1
+    ) nbt
+    UNION ALL
+    SELECT dir, "voucherNumber", "voucherType"::text AS "voucherType", "voucherDate" FROM (
+      SELECT 'prevAll' AS dir, "voucherNumber", "voucherType", "voucherDate"
+      FROM "vouchers"
+      WHERE "tenantId" = ${tenantId}
+        AND ("voucherDate", "createdAt", id) < (${anchor.voucherDate}::date, ${anchor.createdAt}, ${anchor.id})
+      ORDER BY "voucherDate" DESC, "createdAt" DESC, id DESC
+      LIMIT 1
+    ) pa
+    UNION ALL
+    SELECT dir, "voucherNumber", "voucherType"::text AS "voucherType", "voucherDate" FROM (
+      SELECT 'nextAll' AS dir, "voucherNumber", "voucherType", "voucherDate"
+      FROM "vouchers"
+      WHERE "tenantId" = ${tenantId}
+        AND ("voucherDate", "createdAt", id) > (${anchor.voucherDate}::date, ${anchor.createdAt}, ${anchor.id})
+      ORDER BY "voucherDate" ASC, "createdAt" ASC, id ASC
+      LIMIT 1
+    ) na
+  `);
+
+  const map: Record<AdjacentRow["dir"], Omit<AdjacentRow, "dir"> | null> = {
+    prevByType: null,
+    nextByType: null,
+    prevAll: null,
+    nextAll: null,
+  };
+  for (const r of rows) {
+    map[r.dir] = {
+      voucherNumber: r.voucherNumber,
+      voucherType: r.voucherType,
+      voucherDate: r.voucherDate,
+    };
+  }
+  return map;
 }
 
 export async function GET(
@@ -122,16 +216,11 @@ export async function GET(
       return jsonError("Voucher not found.", 404);
     }
 
-    const [prevByType, nextByType, prevAll, nextAll] = await Promise.all([
-      findAdjacentVoucher(session.tenantId, voucher, "prev", true),
-      findAdjacentVoucher(session.tenantId, voucher, "next", true),
-      findAdjacentVoucher(session.tenantId, voucher, "prev", false),
-      findAdjacentVoucher(session.tenantId, voucher, "next", false),
-    ]);
+    const navigation = await findAdjacentVouchers(session.tenantId, voucher);
 
     return jsonOk({
       voucher,
-      navigation: { prevByType, nextByType, prevAll, nextAll },
+      navigation,
     });
   } catch (err) {
     return jsonError(
