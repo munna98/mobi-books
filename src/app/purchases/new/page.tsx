@@ -17,10 +17,6 @@ import {
   QuickCreateItemModal,
   QuickCreatedItem,
 } from "@/components/QuickCreateItemModal";
-import {
-  PhoneCatalogQuickPick,
-  CreatedCatalogItem,
-} from "@/components/PhoneCatalogQuickPick";
 import { Plus, Trash2, CheckCircle2 } from "lucide-react";
 
 interface Item {
@@ -199,7 +195,7 @@ export default function NewPurchasePage() {
   }
 
   function attachSupplierItem(
-    created: CreatedCatalogItem | QuickCreatedItem,
+    created: QuickCreatedItem,
     wasExisting = false
   ) {
     if (!wasExisting) {
@@ -226,7 +222,7 @@ export default function NewPurchasePage() {
   }
 
   function attachWalkInItem(
-    created: CreatedCatalogItem | QuickCreatedItem,
+    created: QuickCreatedItem,
     wasExisting = false
   ) {
     if (!wasExisting) {
@@ -516,22 +512,14 @@ export default function NewPurchasePage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label>Items</Label>
                   <div className="flex flex-wrap items-center gap-2">
-                    <PhoneCatalogQuickPick
-                      mode="create"
-                      collapsible
-                      allowTypeToggle
-                      defaultItemType="NEW_PHONE"
-                      existingItems={items}
-                      buttonLabel="Quick Add Model from Catalog"
-                      onItemCreated={(created, wasExisting) =>
-                        attachSupplierItem(created, wasExisting)
-                      }
-                    />
                     <QuickCreateItemModal
                       allowedTypes={["NEW_PHONE", "USED_PHONE", "ACCESSORY"]}
-                      defaultItemType="ACCESSORY"
-                      buttonLabel="New Custom Item / Accessory"
-                      onCreated={(created) => attachSupplierItem(created)}
+                      defaultItemType="NEW_PHONE"
+                      existingItems={items}
+                      buttonLabel="New Master Product"
+                      onCreated={(created, wasExisting) =>
+                        attachSupplierItem(created, wasExisting)
+                      }
                     />
                     <Button
                       type="button"
@@ -875,24 +863,15 @@ export default function NewPurchasePage() {
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label>Phones in This Buy</Label>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <PhoneCatalogQuickPick
-                      mode="create"
-                      collapsible
-                      defaultItemType="USED_PHONE"
-                      existingItems={items}
-                      buttonLabel="Quick Add Used Model from Catalog"
-                      onItemCreated={(created, wasExisting) =>
-                        attachWalkInItem(created, wasExisting)
-                      }
-                    />
-                    <QuickCreateItemModal
-                      allowedTypes={["USED_PHONE"]}
-                      defaultItemType="USED_PHONE"
-                      buttonLabel="New Custom Used Model"
-                      onCreated={(created) => attachWalkInItem(created)}
-                    />
-                  </div>
+                  <QuickCreateItemModal
+                    allowedTypes={["USED_PHONE"]}
+                    defaultItemType="USED_PHONE"
+                    existingItems={items}
+                    buttonLabel="New Master Product"
+                    onCreated={(created, wasExisting) =>
+                      attachWalkInItem(created, wasExisting)
+                    }
+                  />
                 </div>
                 {walkInPhones.map((p, idx) => (
                   <div
