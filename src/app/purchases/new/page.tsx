@@ -9,6 +9,10 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { CameraImeiScanner } from "@/components/CameraImeiScanner";
+import {
+  PhoneCatalogQuickPick,
+  CreatedCatalogItem,
+} from "@/components/PhoneCatalogQuickPick";
 import { Plus, Trash2, CheckCircle2 } from "lucide-react";
 
 interface Item {
@@ -399,16 +403,50 @@ export default function NewPurchasePage() {
               </div>
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label>Items</Label>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setShowBulkSupplier((v) => !v)}
-                  >
-                    {showBulkSupplier ? "Hide Bulk Paste" : "Bulk Paste IMEIs"}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PhoneCatalogQuickPick
+                      mode="create"
+                      collapsible
+                      allowTypeToggle
+                      defaultItemType="NEW_PHONE"
+                      existingItems={items}
+                      buttonLabel="Quick Add Model from Catalog"
+                      onItemCreated={(created: CreatedCatalogItem, wasExisting: boolean) => {
+                        if (!wasExisting) {
+                          setItems((prev) => [...prev, created]);
+                        }
+                        setLines((prev) => {
+                          const emptyIdx = prev.findIndex((l) => !l.itemMasterId);
+                          if (emptyIdx !== -1) {
+                            return prev.map((l, i) =>
+                              i === emptyIdx
+                                ? { ...l, itemMasterId: created.id, quantity: "1" }
+                                : l
+                            );
+                          }
+                          return [
+                            ...prev,
+                            {
+                              itemMasterId: created.id,
+                              quantity: "1",
+                              unitPriceRupees: "",
+                              imei: "",
+                            },
+                          ];
+                        });
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setShowBulkSupplier((v) => !v)}
+                    >
+                      {showBulkSupplier ? "Hide Bulk Paste" : "Bulk Paste IMEIs"}
+                    </Button>
+                  </div>
                 </div>
 
                 {showBulkSupplier && (
@@ -705,7 +743,38 @@ export default function NewPurchasePage() {
               </div>
 
               <div className="space-y-2">
-                <Label>Phones in This Buy</Label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label>Phones in This Buy</Label>
+                  <PhoneCatalogQuickPick
+                    mode="create"
+                    collapsible
+                    defaultItemType="USED_PHONE"
+                    existingItems={items}
+                    buttonLabel="Quick Add Used Model from Catalog"
+                    onItemCreated={(created: CreatedCatalogItem, wasExisting: boolean) => {
+                      if (!wasExisting) {
+                        setItems((prev) => [...prev, created]);
+                      }
+                      setWalkInPhones((prev) => {
+                        const emptyIdx = prev.findIndex((w) => !w.itemMasterId);
+                        if (emptyIdx !== -1) {
+                          return prev.map((w, i) =>
+                            i === emptyIdx ? { ...w, itemMasterId: created.id } : w
+                          );
+                        }
+                        return [
+                          ...prev,
+                          {
+                            itemMasterId: created.id,
+                            imei: "",
+                            purchaseCostRupees: "",
+                            conditionNotes: "",
+                          },
+                        ];
+                      });
+                    }}
+                  />
+                </div>
                 {walkInPhones.map((p, idx) => (
                   <div
                     key={idx}

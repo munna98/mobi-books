@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { CameraImeiScanner } from "@/components/CameraImeiScanner";
+import { PhoneCatalogQuickPick } from "@/components/PhoneCatalogQuickPick";
 import { formatEnumLabel } from "@/lib/utils";
 
 type ItemTypeKey = "NEW_PHONE" | "USED_PHONE" | "ACCESSORY" | "SERVICE";
@@ -265,12 +266,20 @@ export default function ItemsPage() {
     setError(null);
     setSuccess(null);
     setSaving(true);
+    const formatUsedName = (raw: string) => {
+      const trimmed = raw.trim();
+      return trimmed.toLowerCase().includes("used")
+        ? trimmed
+        : `${trimmed} (Used)`;
+    };
+    const itemName =
+      activeType === "USED_PHONE" ? formatUsedName(name) : name.trim();
     try {
       const res = await fetch("/api/items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name,
+          name: itemName,
           itemType: activeType,
           brand: cfg.showBrand ? brand : "",
           model: cfg.showModel ? model : "",
@@ -287,9 +296,7 @@ export default function ItemsPage() {
       } else {
         let msg = `Added ${cfg.label}: ${data.item.name}`;
         if (activeType === "NEW_PHONE" && alsoCreateUsed) {
-          const usedName = name.trim().toLowerCase().includes("used")
-            ? name.trim()
-            : `${name.trim()} (Used)`;
+          const usedName = formatUsedName(name);
           const usedSlabId = pickDefaultSlabId(slabs, "USED_PHONE");
           const usedRes = await fetch("/api/items", {
             method: "POST",
@@ -435,6 +442,33 @@ export default function ItemsPage() {
               </TabsTrigger>
             </TabsList>
           </Tabs>
+
+          {(activeType === "NEW_PHONE" || activeType === "USED_PHONE") && (
+            <PhoneCatalogQuickPick
+              mode="fill"
+              defaultItemType={activeType}
+              existingItems={items}
+              onSelectVariant={(v) => {
+                setName(activeType === "USED_PHONE" ? `${v.name} (Used)` : v.name);
+                setBrand(v.brand);
+                setModel(v.modelCode || v.model);
+                setError(null);
+                setSuccess(null);
+              }}
+              onItemCreated={async (created, wasExisting) => {
+                setError(null);
+                setName("");
+                setBrand("");
+                setModel("");
+                await loadItems();
+                setSuccess(
+                  wasExisting
+                    ? `${created.name} is already in your shop items.`
+                    : `Added ${created.name} from catalog.`
+                );
+              }}
+            />
+          )}
 
           <form onSubmit={handleCreate} className="space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
