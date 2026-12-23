@@ -48,7 +48,9 @@ export default function VouchersLookupPage() {
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("type");
-    if (t) setTypeFilter(t);
+    if (t) {
+      queueMicrotask(() => setTypeFilter(t));
+    }
   }, []);
 
   useEffect(() => {

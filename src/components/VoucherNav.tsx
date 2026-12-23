@@ -135,7 +135,6 @@ export function VoucherNav({
 
   useEffect(() => {
     if (hideLatestShortcut || !voucherType) {
-      setLatestNumber(null);
       return;
     }
     let ignore = false;
@@ -153,7 +152,8 @@ export function VoucherNav({
     };
   }, [voucherType, hideLatestShortcut, lastPostedNumber]);
 
-  const effectiveLatest = lastPostedNumber || latestNumber;
+  const effectiveLatest =
+    hideLatestShortcut || !voucherType ? null : lastPostedNumber || latestNumber;
   const visibleItems = VOUCHER_NAV_ITEMS.filter(
     (item) => !item.roles || !role || item.roles.includes(role)
   );
