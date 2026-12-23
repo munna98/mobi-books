@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { rupeesToPaise } from "@/lib/money";
 import { postDebitNote } from "@/lib/purchase-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
@@ -40,6 +41,7 @@ export async function POST(req: NextRequest) {
       lines,
     });
 
+    revalidateTenantTags(session.tenantId, ["dashboard", "reports", "items"]);
     return jsonOk({ voucher }, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to post debit note", 400);

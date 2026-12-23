@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { postSalesCreditNote } from "@/lib/sales-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
@@ -28,6 +29,7 @@ export async function POST(req: NextRequest) {
       narration: body.narration ? String(body.narration) : undefined,
     });
 
+    revalidateTenantTags(session.tenantId, ["dashboard", "reports", "items"]);
     return jsonOk({ voucher }, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to post credit note", 400);

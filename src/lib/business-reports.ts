@@ -205,38 +205,56 @@ export async function getUsedPhoneMarginReport(
   tenantId: string,
   client: PrismaClient = prisma
 ) {
-  const soldLines = await client.saleLine.findMany({
-    where: { tenantId, itemType: "USED_PHONE" },
-    include: {
-      voucher: { select: { voucherNumber: true, voucherDate: true } },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const rows = await client.$queryRaw<
+    Array<{
+      imei: string | null;
+      model: string;
+      voucherNumber: string;
+      saleDate: Date;
+      purchaseCostPaise: bigint;
+      refurbCostPaise: bigint;
+      sellingPricePaise: bigint;
+      taxablePaise: bigint;
+      gstPaise: bigint;
+    }>
+  >`
+    SELECT
+      sl."imei" AS "imei",
+      sl."description" AS "model",
+      v."voucherNumber" AS "voucherNumber",
+      v."voucherDate" AS "saleDate",
+      COALESCE(pu."purchaseCostPaise", sl."costPaise")::bigint AS "purchaseCostPaise",
+      COALESCE(pu."refurbCostPaise", 0)::bigint AS "refurbCostPaise",
+      sl."totalPaise"::bigint AS "sellingPricePaise",
+      sl."taxablePaise"::bigint AS "taxablePaise",
+      (sl."cgstPaise" + sl."sgstPaise" + sl."igstPaise")::bigint AS "gstPaise"
+    FROM "sale_lines" sl
+    INNER JOIN "vouchers" v ON v."id" = sl."voucherId"
+    LEFT JOIN "phone_units" pu ON pu."tenantId" = sl."tenantId" AND pu."imei" = sl."imei"
+    WHERE sl."tenantId" = ${tenantId}
+      AND sl."itemType" = 'USED_PHONE'
+    ORDER BY sl."createdAt" DESC
+  `;
 
-  const imeis = soldLines.map((l) => l.imei).filter((x): x is string => Boolean(x));
-  const units = await client.phoneUnit.findMany({
-    where: { tenantId, imei: { in: imeis } },
-  });
-  const unitMap = new Map(units.map((u) => [u.imei, u]));
-
-  return soldLines.map((l) => {
-    const unit = l.imei ? unitMap.get(l.imei) : undefined;
-    const purchaseCostPaise = unit?.purchaseCostPaise ?? l.costPaise;
-    const refurbCostPaise = unit?.refurbCostPaise ?? 0n;
+  return rows.map((r) => {
+    const purchaseCostPaise = BigInt(r.purchaseCostPaise);
+    const refurbCostPaise = BigInt(r.refurbCostPaise);
     const totalCostPaise = purchaseCostPaise + refurbCostPaise;
-    const gstPaise = l.cgstPaise + l.sgstPaise + l.igstPaise;
+    const sellingPricePaise = BigInt(r.sellingPricePaise);
+    const taxablePaise = BigInt(r.taxablePaise);
+    const gstPaise = BigInt(r.gstPaise);
     return {
-      imei: l.imei ?? "—",
-      model: l.description,
-      voucherNumber: l.voucher.voucherNumber,
-      saleDate: l.voucher.voucherDate,
+      imei: r.imei ?? "—",
+      model: r.model,
+      voucherNumber: r.voucherNumber,
+      saleDate: r.saleDate instanceof Date ? r.saleDate : new Date(r.saleDate),
       purchaseCostPaise,
       refurbCostPaise,
       totalCostPaise,
-      sellingPricePaise: l.totalPaise,
-      marginPaise: l.totalPaise - totalCostPaise,
+      sellingPricePaise,
+      marginPaise: sellingPricePaise - totalCostPaise,
       gstPaise,
-      netProfitPaise: l.taxablePaise - totalCostPaise,
+      netProfitPaise: taxablePaise - totalCostPaise,
     };
   });
 }
@@ -363,15 +381,17 @@ export async function getPnlAndBalanceSheet(
   tenantId: string,
   client: PrismaClient = prisma
 ) {
-  const accounts = await client.ledgerAccount.findMany({
-    where: { tenantId, isActive: true },
-    orderBy: { code: "asc" },
-  });
-  const sums = await client.ledgerEntry.groupBy({
-    by: ["accountId"],
-    where: { tenantId },
-    _sum: { debitPaise: true, creditPaise: true },
-  });
+  const [accounts, sums] = await Promise.all([
+    client.ledgerAccount.findMany({
+      where: { tenantId, isActive: true },
+      orderBy: { code: "asc" },
+    }),
+    client.ledgerEntry.groupBy({
+      by: ["accountId"],
+      where: { tenantId },
+      _sum: { debitPaise: true, creditPaise: true },
+    }),
+  ]);
   const sumMap = new Map(
     sums.map((s) => [
       s.accountId,
@@ -447,59 +467,118 @@ export async function getGstSummary(
   toDate?: Date,
   client: PrismaClient = prisma
 ) {
-  const dateFilter = {
-    tenantId,
-    ...(fromDate || toDate
-      ? {
-          voucher: {
-            voucherDate: {
-              ...(fromDate ? { gte: fromDate } : {}),
-              ...(toDate ? { lte: toDate } : {}),
-            },
-          },
-        }
-      : {}),
-  };
+  const hasDateFilter = Boolean(fromDate || toDate);
 
-  const [saleLines, purchaseLines, tenantConfig] = await Promise.all([
-    client.saleLine.findMany({
-      where: dateFilter,
-      include: { voucher: { include: { party: true } } },
-    }),
-    client.purchaseLine.findMany({
-      where: dateFilter,
-    }),
+  const [saleAggRows, purchaseAggRows, tenantConfig] = await Promise.all([
+    client.$queryRaw<
+      Array<{
+        b2bTaxable: bigint;
+        b2bCgst: bigint;
+        b2bSgst: bigint;
+        b2bIgst: bigint;
+        b2bGross: bigint;
+        b2cTaxable: bigint;
+        b2cCgst: bigint;
+        b2cSgst: bigint;
+        b2cIgst: bigint;
+        b2cGross: bigint;
+        marginCount: number;
+        marginTaxable: bigint;
+        marginCgst: bigint;
+        marginSgst: bigint;
+        marginIgst: bigint;
+        marginGross: bigint;
+        marginTotal: bigint;
+      }>
+    >`
+      SELECT
+        COALESCE(SUM(sl."taxablePaise") FILTER (WHERE sl."invoiceType" <> 'MARGIN_SCHEME' AND p."gstin" IS NOT NULL AND p."gstin" <> ''), 0)::bigint AS "b2bTaxable",
+        COALESCE(SUM(sl."cgstPaise") FILTER (WHERE sl."invoiceType" <> 'MARGIN_SCHEME' AND p."gstin" IS NOT NULL AND p."gstin" <> ''), 0)::bigint AS "b2bCgst",
+        COALESCE(SUM(sl."sgstPaise") FILTER (WHERE sl."invoiceType" <> 'MARGIN_SCHEME' AND p."gstin" IS NOT NULL AND p."gstin" <> ''), 0)::bigint AS "b2bSgst",
+        COALESCE(SUM(sl."igstPaise") FILTER (WHERE sl."invoiceType" <> 'MARGIN_SCHEME' AND p."gstin" IS NOT NULL AND p."gstin" <> ''), 0)::bigint AS "b2bIgst",
+        COALESCE(SUM(sl."totalPaise") FILTER (WHERE sl."invoiceType" <> 'MARGIN_SCHEME' AND p."gstin" IS NOT NULL AND p."gstin" <> ''), 0)::bigint AS "b2bGross",
+
+        COALESCE(SUM(sl."taxablePaise") FILTER (WHERE sl."invoiceType" <> 'MARGIN_SCHEME' AND (p."gstin" IS NULL OR p."gstin" = '')), 0)::bigint AS "b2cTaxable",
+        COALESCE(SUM(sl."cgstPaise") FILTER (WHERE sl."invoiceType" <> 'MARGIN_SCHEME' AND (p."gstin" IS NULL OR p."gstin" = '')), 0)::bigint AS "b2cCgst",
+        COALESCE(SUM(sl."sgstPaise") FILTER (WHERE sl."invoiceType" <> 'MARGIN_SCHEME' AND (p."gstin" IS NULL OR p."gstin" = '')), 0)::bigint AS "b2cSgst",
+        COALESCE(SUM(sl."igstPaise") FILTER (WHERE sl."invoiceType" <> 'MARGIN_SCHEME' AND (p."gstin" IS NULL OR p."gstin" = '')), 0)::bigint AS "b2cIgst",
+        COALESCE(SUM(sl."totalPaise") FILTER (WHERE sl."invoiceType" <> 'MARGIN_SCHEME' AND (p."gstin" IS NULL OR p."gstin" = '')), 0)::bigint AS "b2cGross",
+
+        COUNT(*) FILTER (WHERE sl."invoiceType" = 'MARGIN_SCHEME')::int AS "marginCount",
+        COALESCE(SUM(sl."taxablePaise") FILTER (WHERE sl."invoiceType" = 'MARGIN_SCHEME'), 0)::bigint AS "marginTaxable",
+        COALESCE(SUM(sl."cgstPaise") FILTER (WHERE sl."invoiceType" = 'MARGIN_SCHEME'), 0)::bigint AS "marginCgst",
+        COALESCE(SUM(sl."sgstPaise") FILTER (WHERE sl."invoiceType" = 'MARGIN_SCHEME'), 0)::bigint AS "marginSgst",
+        COALESCE(SUM(sl."igstPaise") FILTER (WHERE sl."invoiceType" = 'MARGIN_SCHEME'), 0)::bigint AS "marginIgst",
+        COALESCE(SUM(sl."totalPaise") FILTER (WHERE sl."invoiceType" = 'MARGIN_SCHEME'), 0)::bigint AS "marginGross",
+        COALESCE(SUM(sl."marginPaise") FILTER (WHERE sl."invoiceType" = 'MARGIN_SCHEME'), 0)::bigint AS "marginTotal"
+      FROM "sale_lines" sl
+      INNER JOIN "vouchers" v ON v."id" = sl."voucherId"
+      LEFT JOIN "parties" p ON p."id" = v."partyId"
+      WHERE sl."tenantId" = ${tenantId}
+        ${fromDate ? Prisma.sql`AND v."voucherDate" >= ${fromDate}::date` : Prisma.empty}
+        ${toDate ? Prisma.sql`AND v."voucherDate" <= ${toDate}::date` : Prisma.empty}
+    `,
+    client.$queryRaw<
+      Array<{
+        cgstPaise: bigint;
+        sgstPaise: bigint;
+        igstPaise: bigint;
+      }>
+    >`
+      SELECT
+        COALESCE(SUM(pl."cgstPaise"), 0)::bigint AS "cgstPaise",
+        COALESCE(SUM(pl."sgstPaise"), 0)::bigint AS "sgstPaise",
+        COALESCE(SUM(pl."igstPaise"), 0)::bigint AS "igstPaise"
+      FROM "purchase_lines" pl
+      ${
+        hasDateFilter
+          ? Prisma.sql`INNER JOIN "vouchers" v ON v."id" = pl."voucherId"`
+          : Prisma.empty
+      }
+      WHERE pl."tenantId" = ${tenantId}
+        ${fromDate ? Prisma.sql`AND v."voucherDate" >= ${fromDate}::date` : Prisma.empty}
+        ${toDate ? Prisma.sql`AND v."voucherDate" <= ${toDate}::date` : Prisma.empty}
+    `,
     getTenantConfig(tenantId, client),
   ]);
 
-  const normalSales = saleLines.filter((l) => l.invoiceType !== "MARGIN_SCHEME");
-  const marginSales = saleLines.filter((l) => l.invoiceType === "MARGIN_SCHEME");
+  const s = saleAggRows[0];
+  const p = purchaseAggRows[0];
 
-  const sumTax = (lines: typeof saleLines) =>
-    lines.reduce(
-      (acc, l) => ({
-        taxablePaise: acc.taxablePaise + l.taxablePaise,
-        cgstPaise: acc.cgstPaise + l.cgstPaise,
-        sgstPaise: acc.sgstPaise + l.sgstPaise,
-        igstPaise: acc.igstPaise + l.igstPaise,
-        grossPaise: acc.grossPaise + l.totalPaise,
-      }),
-      { taxablePaise: 0n, cgstPaise: 0n, sgstPaise: 0n, igstPaise: 0n, grossPaise: 0n }
-    );
+  const b2b = {
+    taxablePaise: BigInt(s?.b2bTaxable ?? 0),
+    cgstPaise: BigInt(s?.b2bCgst ?? 0),
+    sgstPaise: BigInt(s?.b2bSgst ?? 0),
+    igstPaise: BigInt(s?.b2bIgst ?? 0),
+    grossPaise: BigInt(s?.b2bGross ?? 0),
+  };
+  const b2c = {
+    taxablePaise: BigInt(s?.b2cTaxable ?? 0),
+    cgstPaise: BigInt(s?.b2cCgst ?? 0),
+    sgstPaise: BigInt(s?.b2cSgst ?? 0),
+    igstPaise: BigInt(s?.b2cIgst ?? 0),
+    grossPaise: BigInt(s?.b2cGross ?? 0),
+  };
+  const normalSummary = {
+    taxablePaise: b2b.taxablePaise + b2c.taxablePaise,
+    cgstPaise: b2b.cgstPaise + b2c.cgstPaise,
+    sgstPaise: b2b.sgstPaise + b2c.sgstPaise,
+    igstPaise: b2b.igstPaise + b2c.igstPaise,
+    grossPaise: b2b.grossPaise + b2c.grossPaise,
+  };
+  const marginSummary = {
+    taxablePaise: BigInt(s?.marginTaxable ?? 0),
+    cgstPaise: BigInt(s?.marginCgst ?? 0),
+    sgstPaise: BigInt(s?.marginSgst ?? 0),
+    igstPaise: BigInt(s?.marginIgst ?? 0),
+    grossPaise: BigInt(s?.marginGross ?? 0),
+  };
 
-  const normalSummary = sumTax(normalSales);
-  const marginSummary = sumTax(marginSales);
-  const b2bNormal = normalSales.filter((l) => Boolean(l.voucher.party?.gstin));
-  const b2cNormal = normalSales.filter((l) => !l.voucher.party?.gstin);
-
-  const inputItc = purchaseLines.reduce(
-    (acc, p) => ({
-      cgstPaise: acc.cgstPaise + p.cgstPaise,
-      sgstPaise: acc.sgstPaise + p.sgstPaise,
-      igstPaise: acc.igstPaise + p.igstPaise,
-    }),
-    { cgstPaise: 0n, sgstPaise: 0n, igstPaise: 0n }
-  );
+  const inputItc = {
+    cgstPaise: BigInt(p?.cgstPaise ?? 0),
+    sgstPaise: BigInt(p?.sgstPaise ?? 0),
+    igstPaise: BigInt(p?.igstPaise ?? 0),
+  };
 
   const totalOutCgst = normalSummary.cgstPaise + marginSummary.cgstPaise;
   const totalOutSgst = normalSummary.sgstPaise + marginSummary.sgstPaise;
@@ -509,12 +588,12 @@ export async function getGstSummary(
     isGstRegistered: tenantConfig.isGstRegistered,
     gstin: tenantConfig.gstin,
     gstr1: {
-      b2b: sumTax(b2bNormal),
-      b2c: sumTax(b2cNormal),
+      b2b,
+      b2c,
       marginSchemeSeparate: {
-        count: marginSales.length,
+        count: Number(s?.marginCount ?? 0),
         ...marginSummary,
-        totalMarginPaise: marginSales.reduce((s, l) => s + l.marginPaise, 0n),
+        totalMarginPaise: BigInt(s?.marginTotal ?? 0),
       },
     },
     gstr3b: {

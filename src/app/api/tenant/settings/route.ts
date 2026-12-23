@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { getCachedTenantConfig } from "@/lib/cached-queries";
 
 export async function GET() {
@@ -42,7 +42,7 @@ export async function PATCH(req: NextRequest) {
         isActive: true,
       },
     });
-    revalidateTag(`tenant-config:${session.tenantId}`, { expire: 0 });
+    revalidateTenantTags(session.tenantId, ["tenant-config", "reports"]);
     return NextResponse.json({ tenant: updated });
   } catch (err) {
     return NextResponse.json(

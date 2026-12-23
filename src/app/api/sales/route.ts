@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { InvoiceType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { rupeesToPaise } from "@/lib/money";
 import { postSalesInvoice } from "@/lib/sales-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
@@ -98,6 +99,7 @@ export async function POST(req: NextRequest) {
       emi,
     });
 
+    revalidateTenantTags(session.tenantId, ["dashboard", "reports", "items"]);
     return jsonOk({ voucher }, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to post sale", 400);

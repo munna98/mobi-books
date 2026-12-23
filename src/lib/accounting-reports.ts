@@ -26,28 +26,29 @@ export async function getTrialBalance(
   asOfDate?: Date,
   client: PrismaClient = prisma
 ): Promise<TrialBalanceResult> {
-  const accounts = await client.ledgerAccount.findMany({
-    where: { tenantId, isActive: true },
-    orderBy: { code: "asc" },
-  });
-
-  const grouped = await client.ledgerEntry.groupBy({
-    by: ["accountId"],
-    where: {
-      tenantId,
-      ...(asOfDate
-        ? {
-            voucher: {
-              voucherDate: { lte: asOfDate },
-            },
-          }
-        : {}),
-    },
-    _sum: {
-      debitPaise: true,
-      creditPaise: true,
-    },
-  });
+  const [accounts, grouped] = await Promise.all([
+    client.ledgerAccount.findMany({
+      where: { tenantId, isActive: true },
+      orderBy: { code: "asc" },
+    }),
+    client.ledgerEntry.groupBy({
+      by: ["accountId"],
+      where: {
+        tenantId,
+        ...(asOfDate
+          ? {
+              voucher: {
+                voucherDate: { lte: asOfDate },
+              },
+            }
+          : {}),
+      },
+      _sum: {
+        debitPaise: true,
+        creditPaise: true,
+      },
+    }),
+  ]);
 
   const sumByAccount = new Map<string, { debit: bigint; credit: bigint }>();
   for (const row of grouped) {
@@ -234,33 +235,42 @@ export async function getPendingBills(
 ) {
   const targetType: VoucherType = kind === "RECEIVABLE" ? "SALES" : "PURCHASE";
 
-  const bills = await client.voucher.findMany({
-    where: {
-      tenantId,
-      partyId,
-      voucherType: targetType,
-    },
-    include: {
-      allocationsReceived: true,
-    },
-    orderBy: { voucherDate: "asc" },
-  });
+  const bills = await client.$queryRaw<
+    Array<{
+      voucherId: string;
+      voucherNumber: string;
+      voucherDate: Date;
+      totalPaise: bigint;
+      allocatedPaise: bigint;
+    }>
+  >`
+    SELECT
+      v."id" AS "voucherId",
+      v."voucherNumber" AS "voucherNumber",
+      v."voucherDate" AS "voucherDate",
+      v."totalPaise"::bigint AS "totalPaise",
+      COALESCE(SUM(ba."amountPaise"), 0)::bigint AS "allocatedPaise"
+    FROM "vouchers" v
+    LEFT JOIN "bill_allocations" ba ON ba."targetVoucherId" = v."id"
+    WHERE v."tenantId" = ${tenantId}
+      AND v."partyId" = ${partyId}
+      AND v."voucherType"::text = ${targetType}
+    GROUP BY v."id"
+    HAVING v."totalPaise" > COALESCE(SUM(ba."amountPaise"), 0)
+    ORDER BY v."voucherDate" ASC
+  `;
 
-  return bills
-    .map((bill) => {
-      const allocatedPaise = bill.allocationsReceived.reduce(
-        (sum, a) => sum + a.amountPaise,
-        0n
-      );
-      const pendingPaise = bill.totalPaise - allocatedPaise;
-      return {
-        voucherId: bill.id,
-        voucherNumber: bill.voucherNumber,
-        voucherDate: bill.voucherDate,
-        totalPaise: bill.totalPaise,
-        allocatedPaise,
-        pendingPaise,
-      };
-    })
-    .filter((b) => b.pendingPaise > 0n);
+  return bills.map((bill) => {
+    const totalPaise = BigInt(bill.totalPaise);
+    const allocatedPaise = BigInt(bill.allocatedPaise);
+    return {
+      voucherId: bill.voucherId,
+      voucherNumber: bill.voucherNumber,
+      voucherDate:
+        bill.voucherDate instanceof Date ? bill.voucherDate : new Date(bill.voucherDate),
+      totalPaise,
+      allocatedPaise,
+      pendingPaise: totalPaise - allocatedPaise,
+    };
+  });
 }

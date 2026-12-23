@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { rupeesToPaise } from "@/lib/money";
 import {
   updateSupplierPurchase,
@@ -60,6 +61,7 @@ export async function PUT(
         conditionNotes: body.conditionNotes ? String(body.conditionNotes) : undefined,
         narration: body.narration ? String(body.narration) : undefined,
       });
+      revalidateTenantTags(session.tenantId, ["dashboard", "reports", "items"]);
       return jsonOk({ voucher });
     }
 

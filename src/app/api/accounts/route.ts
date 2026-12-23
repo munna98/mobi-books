@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import { AccountSubGroup, AccountType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { getCachedAccounts } from "@/lib/cached-queries";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 export async function GET() {
@@ -10,10 +11,7 @@ export async function GET() {
   if (error) return error;
 
   try {
-    const accounts = await prisma.ledgerAccount.findMany({
-      where: { tenantId: session.tenantId, isActive: true },
-      orderBy: { code: "asc" },
-    });
+    const accounts = await getCachedAccounts(session.tenantId);
     return jsonOk({ accounts });
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to load accounts", 500);

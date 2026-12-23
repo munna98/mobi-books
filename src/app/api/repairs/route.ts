@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { RepairStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { rupeesToPaise } from "@/lib/money";
 import { createRepairJobCard } from "@/lib/repair-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
@@ -50,6 +51,7 @@ export async function POST(req: NextRequest) {
         ? rupeesToPaise(String(body.estimatedRupees))
         : 0n,
     });
+    revalidateTenantTags(session.tenantId, ["dashboard", "reports"]);
     return jsonOk({ job }, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to create job card", 400);

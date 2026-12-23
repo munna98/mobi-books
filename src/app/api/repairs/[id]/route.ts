@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { RepairStatus } from "@prisma/client";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { rupeesToPaise } from "@/lib/money";
 import {
   consumeRepairPart,
@@ -23,6 +24,7 @@ export async function PATCH(
 
     if (action === "STATUS") {
       const job = await updateRepairStatus(session.tenantId, id, body.status as RepairStatus);
+      revalidateTenantTags(session.tenantId, ["dashboard", "reports"]);
       return jsonOk({ job });
     }
 
@@ -38,6 +40,7 @@ export async function PATCH(
         quantity: Number(body.quantity ?? 1),
         voucherDate,
       });
+      revalidateTenantTags(session.tenantId, ["dashboard", "reports", "items"]);
       return jsonOk(res);
     }
 
@@ -57,6 +60,7 @@ export async function PATCH(
           : undefined,
         narration: body.narration ? String(body.narration) : undefined,
       });
+      revalidateTenantTags(session.tenantId, ["dashboard", "reports"]);
       return jsonOk(res);
     }
 

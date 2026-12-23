@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import { PartyType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { getCachedPartiesFull } from "@/lib/cached-queries";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
 const PARTY_CONTROL_CODE: Record<PartyType, string> = {
@@ -18,15 +19,10 @@ export async function GET(req: NextRequest) {
 
   try {
     const partyType = req.nextUrl.searchParams.get("partyType") as PartyType | null;
-    const parties = await prisma.party.findMany({
-      where: {
-        tenantId: session.tenantId,
-        isActive: true,
-        ...(partyType ? { partyType } : {}),
-      },
-      include: { account: true },
-      orderBy: { name: "asc" },
-    });
+    const allParties = await getCachedPartiesFull(session.tenantId);
+    const parties = partyType
+      ? allParties.filter((p) => p.partyType === partyType)
+      : allParties;
     return jsonOk({ parties });
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to load parties", 500);

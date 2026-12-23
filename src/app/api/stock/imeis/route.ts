@@ -18,7 +18,16 @@ export async function GET(req: NextRequest) {
         ...(itemType ? { itemType } : {}),
       },
       include: {
-        itemMaster: true,
+        itemMaster: {
+          select: {
+            id: true,
+            name: true,
+            brand: true,
+            model: true,
+            sku: true,
+            defaultSalePaise: true,
+          },
+        },
         purchaseVoucher: {
           select: { voucherNumber: true, voucherDate: true },
         },

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { InvoiceType } from "@prisma/client";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { rupeesToPaise } from "@/lib/money";
 import { updateSalesInvoice } from "@/lib/sales-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
@@ -79,6 +80,7 @@ export async function PUT(
       emi,
     });
 
+    revalidateTenantTags(session.tenantId, ["dashboard", "reports", "items"]);
     return jsonOk({ voucher });
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to update sale", 400);

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { AllocationType, VoucherType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { postVoucher } from "@/lib/voucher-engine";
 import { rupeesToPaise } from "@/lib/money";
 import { jsonError, jsonOk } from "@/lib/serialize";
@@ -213,6 +214,7 @@ export async function POST(req: NextRequest) {
         lines,
         allocations,
       });
+      revalidateTenantTags(session.tenantId, ["dashboard", "reports"]);
       return jsonOk({ voucher }, 201);
     }
 

@@ -153,6 +153,7 @@ model LedgerAccount {
   @@unique([tenantId, code])
   @@unique([tenantId, name])
   @@index([tenantId])
+  @@index([tenantId, isActive, code])
   @@index([tenantId, accountType])
   @@index([tenantId, subGroup])
   @@map("ledger_accounts")
@@ -182,6 +183,7 @@ model Party {
   repairJobs    RepairJobCard[]
 
   @@index([tenantId])
+  @@index([tenantId, isActive, name])
   @@index([tenantId, partyType])
   @@index([tenantId, phone])
   @@map("parties")
@@ -235,6 +237,7 @@ model Voucher {
   @@unique([tenantId, voucherNumber])
   @@index([tenantId, voucherDate])
   @@index([tenantId, voucherType, voucherDate])
+  @@index([tenantId, voucherType, voucherDate, createdAt])
   @@index([tenantId, partyId])
   @@map("vouchers")
 }
@@ -337,6 +340,7 @@ model ItemMaster {
   @@unique([tenantId, sku])
   @@unique([tenantId, barcode])
   @@index([tenantId, itemType])
+  @@index([tenantId, isActive, itemType])
   @@index([tenantId, name])
   @@index([taxSlabId])
   @@map("item_masters")
@@ -368,6 +372,7 @@ model PhoneUnit {
 
   @@unique([tenantId, imei])
   @@index([tenantId, status])
+  @@index([tenantId, status, createdAt])
   @@index([tenantId, itemType, status])
   @@index([itemMasterId])
   @@map("phone_units")
@@ -477,6 +482,7 @@ model SaleLine {
   @@index([voucherId])
   @@index([itemMasterId])
   @@index([tenantId, itemType])
+  @@index([tenantId, itemType, createdAt])
   @@map("sale_lines")
 }
 
@@ -517,6 +523,7 @@ model EmiRecord {
   settlementVoucher Voucher? @relation("EmiSettlementVoucher", fields: [settlementVoucherId], references: [id])
 
   @@index([tenantId, financeCompanyId, isSettled])
+  @@index([tenantId, isSettled, createdAt])
   @@map("emi_records")
 }
 

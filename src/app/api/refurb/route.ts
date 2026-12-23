@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { rupeesToPaise } from "@/lib/money";
 import { addUsedPhoneRefurbCost } from "@/lib/repair-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
@@ -51,6 +52,7 @@ export async function POST(req: NextRequest) {
       description: String(body.description ?? ""),
     });
 
+    revalidateTenantTags(session.tenantId, ["dashboard", "reports", "items"]);
     return jsonOk(res, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to add refurb cost", 400);

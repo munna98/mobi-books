@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import { ItemType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { getCachedItemsFull } from "@/lib/cached-queries";
 import { rupeesToPaise } from "@/lib/money";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
@@ -12,22 +13,10 @@ export async function GET(req: NextRequest) {
 
   try {
     const itemType = req.nextUrl.searchParams.get("itemType") as ItemType | null;
-    const items = await prisma.itemMaster.findMany({
-      where: {
-        tenantId: session.tenantId,
-        isActive: true,
-        ...(itemType ? { itemType } : {}),
-      },
-      include: {
-        taxSlab: true,
-        _count: {
-          select: {
-            phoneUnits: { where: { status: "IN_STOCK" } },
-          },
-        },
-      },
-      orderBy: [{ itemType: "asc" }, { name: "asc" }],
-    });
+    const allItems = await getCachedItemsFull(session.tenantId);
+    const items = itemType
+      ? allItems.filter((item) => item.itemType === itemType)
+      : allItems;
     return jsonOk({ items });
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to load items", 500);

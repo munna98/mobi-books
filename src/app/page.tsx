@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
-import { getTrialBalance } from "@/lib/accounting-reports";
-import { getOutstandingReport, getSalesSummaryBuckets, type SalesByItemTypeRow } from "@/lib/business-reports";
+import { getCachedHomeSnapshot } from "@/lib/cached-queries";
 import { formatPaise } from "@/lib/money";
 import {
   Card,
@@ -38,18 +36,6 @@ import {
   FileSpreadsheet,
   Download,
 } from "lucide-react";
-
-function serializeSalesRows(rows: SalesByItemTypeRow[]): ItemTypeSaleRow[] {
-  return rows.map((r) => ({
-    itemType: r.itemType,
-    qty: r.qty,
-    taxablePaise: r.taxablePaise.toString(),
-    gstPaise: r.gstPaise.toString(),
-    grossPaise: r.grossPaise.toString(),
-    costPaise: r.costPaise.toString(),
-    profitPaise: r.profitPaise.toString(),
-  }));
-}
 
 async function OwnerHeaderActions() {
   await connection();
@@ -130,117 +116,51 @@ async function ShopSnapshot() {
   let recentSales: Array<{
     id: string;
     voucherNumber: string;
-    voucherDate: Date;
+    voucherDate: string;
     totalPaise: bigint;
-    party: { name: string } | null;
+    partyName: string;
   }> = [];
   let dbError: string | null = null;
 
   try {
     const todayStr = new Date().toISOString().slice(0, 10);
-    const today = new Date(`${todayStr}T00:00:00.000Z`);
-    const monthStart = new Date(`${todayStr.slice(0, 7)}-01T00:00:00.000Z`);
-
-    const [
-      newPhones,
-      usedPhones,
-      accessoriesAgg,
-      emiAgg,
-      parties,
-      openRepairs,
-      readyRepairs,
-      tb,
-      salesBuckets,
-      cashBankAccounts,
-      recent,
-      outstanding,
-    ] = await Promise.all([
-      prisma.phoneUnit.count({ where: { tenantId: tid, status: "IN_STOCK", itemType: "NEW_PHONE" } }),
-      prisma.phoneUnit.count({ where: { tenantId: tid, status: "IN_STOCK", itemType: "USED_PHONE" } }),
-      prisma.itemMaster.aggregate({
-        where: { tenantId: tid, itemType: "ACCESSORY", isActive: true },
-        _sum: { stockQty: true },
-      }),
-      prisma.emiRecord.aggregate({
-        where: { tenantId: tid, isSettled: false },
-        _count: { id: true },
-        _sum: { principalPaise: true },
-      }),
-      prisma.party.count({ where: { tenantId: tid, isActive: true } }),
-      prisma.repairJobCard.count({
-        where: { tenantId: tid, status: { in: ["RECEIVED", "IN_REPAIR", "READY"] } },
-      }),
-      prisma.repairJobCard.count({ where: { tenantId: tid, status: "READY" } }),
-      showBooksAndCash ? getTrialBalance(tid) : Promise.resolve({ netDifferencePaise: 0n }),
-      getSalesSummaryBuckets(tid, today, monthStart),
-      showBooksAndCash
-        ? prisma.ledgerAccount.findMany({
-            where: { tenantId: tid, subGroup: { in: ["CASH", "BANK"] }, isActive: true },
-            orderBy: { code: "asc" },
-          })
-        : Promise.resolve([]),
-      prisma.voucher.findMany({
-        where: { tenantId: tid, voucherType: "SALES" },
-        orderBy: [{ voucherDate: "desc" }, { createdAt: "desc" }],
-        take: 5,
-        select: {
-          id: true,
-          voucherNumber: true,
-          voucherDate: true,
-          totalPaise: true,
-          party: { select: { name: true } },
-        },
-      }),
+    const snap = await getCachedHomeSnapshot(
+      tid,
+      todayStr,
+      showBooksAndCash,
       showOwnerSections
-        ? getOutstandingReport(tid, today)
-        : Promise.resolve({ receivables: [], payables: [] }),
-    ]);
+    );
 
-    if (showBooksAndCash && cashBankAccounts.length > 0) {
-      const cashBankIds = cashBankAccounts.map((a) => a.id);
-      const grouped = await prisma.ledgerEntry.groupBy({
-        by: ["accountId"],
-        where: { tenantId: tid, accountId: { in: cashBankIds } },
-        _sum: { debitPaise: true, creditPaise: true },
-      });
-      const balById = new Map(
-        grouped.map((row) => [
-          row.accountId,
-          (row._sum.debitPaise ?? 0n) - (row._sum.creditPaise ?? 0n),
-        ])
-      );
-      cashBankList = cashBankAccounts.map((acc) => ({
-        id: acc.id,
-        code: acc.code,
-        name: acc.name,
-        balancePaise: balById.get(acc.id) ?? 0n,
-      }));
-      cashBankTotalPaise = cashBankList.reduce((s, a) => s + a.balancePaise, 0n);
-    }
-
-    if (showOwnerSections) {
-      receivablesCount = outstanding.receivables.length;
-      receivablesPaise = outstanding.receivables.reduce(
-        (s, r) => s + r.pendingPaise,
-        0n
-      );
-      payablesCount = outstanding.payables.length;
-      payablesPaise = outstanding.payables.reduce((s, r) => s + r.pendingPaise, 0n);
-    }
-
-    newPhonesInStock = newPhones;
-    usedPhonesInStock = usedPhones;
-    accessoryUnits = accessoriesAgg._sum.stockQty ?? 0;
-    pendingEmiCount = emiAgg._count.id;
-    pendingEmiPaise = emiAgg._sum.principalPaise ?? 0n;
-    partyCount = parties;
-    openRepairsCount = openRepairs;
-    readyRepairsCount = readyRepairs;
-    tbNet = tb.netDifferencePaise;
-    todaySales = serializeSalesRows(salesBuckets.today);
-    monthSales = serializeSalesRows(salesBuckets.month);
-    allTimeSales = serializeSalesRows(salesBuckets.allTime);
-    recentSales = recent;
+    newPhonesInStock = snap.newPhonesInStock;
+    usedPhonesInStock = snap.usedPhonesInStock;
+    accessoryUnits = snap.accessoryUnits;
+    pendingEmiCount = snap.pendingEmiCount;
+    pendingEmiPaise = BigInt(snap.pendingEmiPaise);
+    receivablesCount = snap.receivablesCount;
+    receivablesPaise = BigInt(snap.receivablesPaise);
+    payablesCount = snap.payablesCount;
+    payablesPaise = BigInt(snap.payablesPaise);
+    partyCount = snap.partyCount;
+    openRepairsCount = snap.openRepairsCount;
+    readyRepairsCount = snap.readyRepairsCount;
+    tbNet = BigInt(snap.tbNet);
+    cashBankTotalPaise = BigInt(snap.cashBankTotalPaise);
+    cashBankList = snap.cashBankList.map((cb) => ({
+      id: cb.id,
+      code: cb.code,
+      name: cb.name,
+      balancePaise: BigInt(cb.balancePaise),
+    }));
+    todaySales = snap.todaySales;
+    monthSales = snap.monthSales;
+    allTimeSales = snap.allTimeSales;
+    recentSales = snap.recentSales.map((s) => ({
+      id: s.id,
+      voucherNumber: s.voucherNumber,
+      voucherDate: s.voucherDate,
+      totalPaise: BigInt(s.totalPaise),
+      partyName: s.partyName,
+    }));
   } catch (err) {
     dbError = err instanceof Error ? err.message : "Database not connected yet.";
   }
@@ -426,11 +346,11 @@ async function ShopSnapshot() {
                       <TableRow key={s.id}>
                         <TableCell>
                           <div className="font-medium">
-                            {s.party?.name ?? "Walk-in Customer"}
+                            {s.partyName}
                           </div>
                           <div className="text-xs text-muted-foreground">
                             <span className="font-mono">{s.voucherNumber}</span> •{" "}
-                            {s.voucherDate.toISOString().slice(0, 10)}
+                            {s.voucherDate}
                           </div>
                         </TableCell>
                         <TableCell className="text-right font-medium tabular-nums">

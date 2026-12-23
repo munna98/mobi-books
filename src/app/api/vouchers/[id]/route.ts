@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { Prisma, VoucherType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { getFinancialYear, rupeesToPaise } from "@/lib/money";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
@@ -304,7 +305,8 @@ export async function PATCH(
         data: { taxPostedAt: new Date() },
         include: voucherDetailInclude,
       });
-      return jsonOk({ voucher: updated });
+      revalidateTenantTags(session.tenantId, ["dashboard", "reports"]);
+    return jsonOk({ voucher: updated });
     }
 
     if (existing.taxPostedAt) {
@@ -579,6 +581,7 @@ export async function PATCH(
       });
     });
 
+    revalidateTenantTags(session.tenantId, ["dashboard", "reports"]);
     return jsonOk({ voucher: updated });
   } catch (err) {
     return jsonError(

@@ -2,8 +2,9 @@ import { NextRequest } from "next/server";
 import { ItemType, TaxScheme } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
+import { getCachedTaxSlabs } from "@/lib/cached-queries";
 import { jsonError, jsonOk } from "@/lib/serialize";
-import { seedTenantTaxSlabs } from "@/lib/tenant";
 
 export async function GET(req: NextRequest) {
   const { session, error } = await requireTenantSession();
@@ -11,35 +12,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const includeInactive = req.nextUrl.searchParams.get("includeInactive") === "true";
-    let slabs = await prisma.taxSlab.findMany({
-      where: {
-        tenantId: session.tenantId,
-        ...(includeInactive ? {} : { isActive: true }),
-      },
-      include: {
-        _count: {
-          select: { items: { where: { isActive: true } } },
-        },
-      },
-      orderBy: [{ scheme: "asc" }, { rateBps: "desc" }, { name: "asc" }],
-    });
-
-    if (slabs.length === 0) {
-      await seedTenantTaxSlabs(prisma, session.tenantId);
-      slabs = await prisma.taxSlab.findMany({
-        where: {
-          tenantId: session.tenantId,
-          ...(includeInactive ? {} : { isActive: true }),
-        },
-        include: {
-          _count: {
-            select: { items: { where: { isActive: true } } },
-          },
-        },
-        orderBy: [{ scheme: "asc" }, { rateBps: "desc" }, { name: "asc" }],
-      });
-    }
-
+    const slabs = await getCachedTaxSlabs(session.tenantId, includeInactive);
     return jsonOk({ slabs });
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to load tax slabs", 500);
@@ -75,6 +48,7 @@ export async function POST(req: NextRequest) {
         description: body.description ? String(body.description).trim() : null,
       },
     });
+    revalidateTenantTags(session.tenantId, ["tax-slabs"]);
     return jsonOk({ slab }, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to create tax slab", 400);
@@ -119,6 +93,7 @@ export async function PATCH(req: NextRequest) {
         },
       });
 
+      revalidateTenantTags(session.tenantId, ["tax-slabs", "items"]);
       return jsonOk({ migratedCount: result.count, targetSlab });
     }
 
@@ -171,6 +146,7 @@ export async function PATCH(req: NextRequest) {
       return slab;
     });
 
+    revalidateTenantTags(session.tenantId, ["tax-slabs", "items"]);
     return jsonOk({ slab: updated });
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to update tax slab", 400);
@@ -225,6 +201,7 @@ export async function DELETE(req: NextRequest) {
         where: { id },
         data: { isActive: false },
       });
+      revalidateTenantTags(session.tenantId, ["tax-slabs"]);
       return jsonOk({
         deleted: true,
         archived: true,
@@ -233,6 +210,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     await prisma.taxSlab.delete({ where: { id } });
+    revalidateTenantTags(session.tenantId, ["tax-slabs"]);
     return jsonOk({
       deleted: true,
       archived: false,
