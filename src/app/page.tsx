@@ -54,6 +54,7 @@ function serializeSalesRows(
 }
 
 async function OwnerHeaderActions() {
+  await connection();
   const session = await getSessionUser();
   const isOwner = session?.role === "OWNER";
   if (!isOwner) return null;
