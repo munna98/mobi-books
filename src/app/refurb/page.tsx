@@ -191,7 +191,9 @@ export default function RefurbPage() {
                   onValueChange={(v) => setMode((v as "CASH_BANK" | "STOCK_PART") ?? "CASH_BANK")}
                 >
                   <SelectTrigger className="w-full h-10!">
-                    <SelectValue />
+                    <SelectValue>
+                      {mode === "CASH_BANK" ? "Paid Cash / Bank" : "Part Used from Stock"}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="CASH_BANK">Paid Cash / Bank</SelectItem>
@@ -210,7 +212,9 @@ export default function RefurbPage() {
                     onValueChange={(v) => setCashBankAccountId(v ?? "")}
                   >
                     <SelectTrigger className="w-full h-10!">
-                      <SelectValue placeholder="-- Select Account --" />
+                      <SelectValue placeholder="-- Select Account --">
+                        {cashBank.find((a) => a.id === cashBankAccountId)?.name ?? null}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {cashBank.map((a) => (

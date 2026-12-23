@@ -193,7 +193,11 @@ export default function JournalPage() {
                             required
                           >
                             <SelectTrigger className="w-full">
-                              <SelectValue placeholder="-- Select Account --" />
+                              <SelectValue placeholder="-- Select Account --">
+                                {selectedAcc
+                                  ? `${selectedAcc.code} — ${selectedAcc.name}`
+                                  : null}
+                              </SelectValue>
                             </SelectTrigger>
                             <SelectContent>
                               {accounts.map((a) => (
@@ -215,7 +219,9 @@ export default function JournalPage() {
                                 placeholder={
                                   selectedAcc?.isPartyControl ? "-- Select Party --" : "N/A"
                                 }
-                              />
+                              >
+                                {parties.find((p) => p.id === line.partyId)?.name ?? null}
+                              </SelectValue>
                             </SelectTrigger>
                             <SelectContent>
                               {parties.map((p) => (

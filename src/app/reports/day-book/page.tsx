@@ -121,7 +121,21 @@ export default function DayBookPage() {
                 }
               >
                 <SelectTrigger id="type" className="w-full">
-                  <SelectValue />
+                  <SelectValue>
+                    {(
+                      {
+                        __all__: "All Types",
+                        RECEIPT: "Receipt",
+                        PAYMENT: "Payment",
+                        CONTRA: "Contra",
+                        JOURNAL: "Journal",
+                        SALES: "Sales",
+                        PURCHASE: "Purchase",
+                        CREDIT_NOTE: "Credit Note",
+                        DEBIT_NOTE: "Debit Note",
+                      } as Record<string, string>
+                    )[voucherType || "__all__"] ?? voucherType}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__all__">All Types</SelectItem>

@@ -118,7 +118,14 @@ export default function CreditNotePage() {
                   required
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="-- Select Invoice --" />
+                    <SelectValue placeholder="-- Select Invoice --">
+                      {(() => {
+                        const s = sales.find((x) => x.id === originalSaleVoucherId);
+                        return s
+                          ? `${s.voucherNumber} (${s.voucherDate.slice(0, 10)}) — ₹${(Number(s.totalPaise) / 100).toFixed(2)}${s.party ? ` — ${s.party.name}` : ""}`
+                          : null;
+                      })()}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {sales.map((s) => (
@@ -143,7 +150,13 @@ export default function CreditNotePage() {
                   }
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue />
+                    <SelectValue>
+                      {{
+                        REVERSAL_SPLIT: "Reverse Original Split (Cash/EMI/Exchange)",
+                        CASH_BANK: "Refund via Cash / Bank",
+                        PARTY: "Credit Customer Account",
+                      }[refundMode]}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="REVERSAL_SPLIT">Reverse Original Split (Cash/EMI/Exchange)</SelectItem>
@@ -162,7 +175,9 @@ export default function CreditNotePage() {
                   onValueChange={(v) => setCashBankAccountId(v ?? "")}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="-- Select Account --" />
+                    <SelectValue placeholder="-- Select Account --">
+                      {cashBankAccounts.find((a) => a.id === cashBankAccountId)?.name ?? null}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {cashBankAccounts.map((a) => (

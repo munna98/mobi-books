@@ -394,7 +394,12 @@ export default function NewSalePage() {
                     }
                   >
                     <SelectTrigger className="w-full h-10!">
-                      <SelectValue />
+                      <SelectValue>
+                        {(() => {
+                          const c = customers.find((x) => x.id === customerId);
+                          return c ? `${c.name} (State ${c.stateCode})` : "Walk-in Customer";
+                        })()}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__walkin__">Walk-in Customer</SelectItem>
@@ -671,7 +676,9 @@ export default function NewSalePage() {
                   onValueChange={(v) => setPaymentMethod((v as PaymentMethod) ?? "CASH")}
                 >
                   <SelectTrigger className="w-full h-10!">
-                    <SelectValue placeholder="-- Select Payment Method --" />
+                    <SelectValue placeholder="-- Select Payment Method --">
+                      {PAYMENT_METHOD_LABELS[paymentMethod] ?? null}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => (
@@ -816,7 +823,9 @@ export default function NewSalePage() {
                       required
                     >
                       <SelectTrigger className="w-full h-10!">
-                        <SelectValue placeholder="-- Choose Finance Co --" />
+                        <SelectValue placeholder="-- Choose Finance Co --">
+                          {financeCos.find((f) => f.id === emiFinanceCoId)?.name ?? null}
+                        </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
                         {financeCos.map((f) => (

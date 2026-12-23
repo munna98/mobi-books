@@ -149,7 +149,14 @@ export default function EmiSettlementPage() {
                   required
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="-- Select EMI --" />
+                    <SelectValue placeholder="-- Select EMI --">
+                      {(() => {
+                        const r = pending.find((x) => x.id === selectedId);
+                        return r
+                          ? `${r.saleVoucher.voucherNumber} — ${r.financeCompany.name} (${fmt(r.principalPaise)})`
+                          : null;
+                      })()}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {pending.map((r) => (
@@ -177,7 +184,9 @@ export default function EmiSettlementPage() {
                   required
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="-- Select Bank --" />
+                    <SelectValue placeholder="-- Select Bank --">
+                      {bankAccounts.find((a) => a.id === bankAccountId)?.name ?? null}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {bankAccounts.map((a) => (

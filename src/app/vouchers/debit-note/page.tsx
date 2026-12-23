@@ -170,7 +170,9 @@ export default function DebitNotePage() {
                   required
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="-- Select Supplier --" />
+                    <SelectValue placeholder="-- Select Supplier --">
+                      {suppliers.find((s) => s.id === supplierId)?.name ?? null}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {suppliers.map((s) => (
@@ -190,7 +192,9 @@ export default function DebitNotePage() {
                   }
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue />
+                    <SelectValue>
+                      {returnKind === "NEW_PHONE" ? "New Phone" : "Accessory (by Qty)"}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="NEW_PHONE">New Phone</SelectItem>

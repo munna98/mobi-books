@@ -277,7 +277,9 @@ export default function RepairsPage() {
                 }}
               >
                 <SelectTrigger className="w-full h-10!">
-                  <SelectValue />
+                  <SelectValue>
+                    {customers.find((c) => c.id === customerId)?.name ?? "Walk-in Customer"}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__walkin__">Walk-in Customer</SelectItem>
@@ -531,7 +533,11 @@ export default function RepairsPage() {
                       }
                     >
                       <SelectTrigger className="w-full h-9! bg-background">
-                        <SelectValue />
+                        <SelectValue>
+                          {paymentMode === "CASH_BANK"
+                            ? "Paid Now (Cash/UPI/Bank)"
+                            : "Credit (Customer Udhaar)"}
+                        </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="CASH_BANK">Paid Now (Cash/UPI/Bank)</SelectItem>
@@ -547,7 +553,9 @@ export default function RepairsPage() {
                         onValueChange={(v) => setCashBankAccountId(v ?? "")}
                       >
                         <SelectTrigger className="w-full h-9! bg-background">
-                          <SelectValue placeholder="-- Select Account --" />
+                          <SelectValue placeholder="-- Select Account --">
+                            {cashBank.find((a) => a.id === cashBankAccountId)?.name ?? null}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           {cashBank.map((a) => (

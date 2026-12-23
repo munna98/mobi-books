@@ -129,7 +129,12 @@ export default function ContraPage() {
                   required
                 >
                   <SelectTrigger id="fromAcc" className="w-full">
-                    <SelectValue placeholder="-- Select Account --" />
+                    <SelectValue placeholder="-- Select Account --">
+                      {(() => {
+                        const a = accounts.find((x) => x.id === fromAccountId);
+                        return a ? `${a.code} — ${a.name}` : null;
+                      })()}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {accounts.map((a) => (
@@ -148,7 +153,12 @@ export default function ContraPage() {
                   required
                 >
                   <SelectTrigger id="toAcc" className="w-full">
-                    <SelectValue placeholder="-- Select Account --" />
+                    <SelectValue placeholder="-- Select Account --">
+                      {(() => {
+                        const a = accounts.find((x) => x.id === toAccountId);
+                        return a ? `${a.code} — ${a.name}` : null;
+                      })()}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {accounts.map((a) => (

@@ -190,7 +190,16 @@ export default function PartiesPage() {
                 onValueChange={(v) => setPartyType(v ?? "CUSTOMER")}
               >
                 <SelectTrigger id="partyType" className="w-full">
-                  <SelectValue />
+                  <SelectValue>
+                    {(
+                      {
+                        CUSTOMER: "Customer",
+                        SUPPLIER: "Supplier",
+                        FINANCE_COMPANY: "Finance Company (EMI)",
+                        CUSTOMER_SUPPLIER: "Customer & Supplier",
+                      } as Record<string, string>
+                    )[partyType] ?? partyType}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="CUSTOMER">Customer</SelectItem>

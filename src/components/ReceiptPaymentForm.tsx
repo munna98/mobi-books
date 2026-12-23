@@ -164,6 +164,11 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
   const nonCashAccounts = accounts.filter(
     (a) => a.subGroup !== "CASH" && a.subGroup !== "BANK" && !a.isPartyControl
   );
+  const selectedCashBank = cashBankAccounts.find((a) => a.id === cashBankAccountId);
+  const selectedParty = parties.find((p) => p.id === partyId);
+  const selectedCounterAccount = nonCashAccounts.find(
+    (a) => a.id === counterAccountId
+  );
 
   return (
     <div className="space-y-6">
@@ -208,7 +213,11 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
                   required
                 >
                   <SelectTrigger id="cashBank" className="w-full">
-                    <SelectValue placeholder="-- Select Account --" />
+                    <SelectValue placeholder="-- Select Account --">
+                      {selectedCashBank
+                        ? `${selectedCashBank.code} — ${selectedCashBank.name}`
+                        : null}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {cashBankAccounts.map((a) => (
@@ -250,7 +259,11 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
                   }}
                 >
                   <SelectTrigger id="targetKind" className="w-full">
-                    <SelectValue />
+                    <SelectValue>
+                      {targetKind === "PARTY"
+                        ? "Party (Customer / Supplier / Finance Co)"
+                        : "Other Ledger Account"}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="PARTY">Party (Customer / Supplier / Finance Co)</SelectItem>
@@ -268,7 +281,11 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
                     required
                   >
                     <SelectTrigger id="party" className="w-full">
-                      <SelectValue placeholder="-- Choose Party --" />
+                      <SelectValue placeholder="-- Choose Party --">
+                        {selectedParty
+                          ? `${selectedParty.name} (${formatEnumLabel(selectedParty.partyType)})`
+                          : null}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {parties.map((p) => (
@@ -288,7 +305,11 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
                     required
                   >
                     <SelectTrigger id="counterAccount" className="w-full">
-                      <SelectValue placeholder="-- Choose Account --" />
+                      <SelectValue placeholder="-- Choose Account --">
+                        {selectedCounterAccount
+                          ? `${selectedCounterAccount.code} — ${selectedCounterAccount.name}`
+                          : null}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {nonCashAccounts.map((a) => (
