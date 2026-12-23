@@ -32,9 +32,12 @@ import {
   BarChart3,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
   Download,
   Building2,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   User,
 } from "lucide-react";
 
@@ -183,10 +186,14 @@ const TOP_DROPDOWNS: TopDropdownConfig[] = [
   },
 ];
 
+const DEFAULT_COLLAPSED_GROUPS = new Set(["Reports", "Returns & Books"]);
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [menuState, setMenuState] = useState<{ id: string; pathname: string } | null>(null);
   const openMenu = menuState && menuState.pathname === pathname ? menuState.id : null;
   const setOpenMenu = (id: string | null) =>
@@ -420,8 +427,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ref={desktopNavRef}
         className="hidden md:block sticky top-0 z-30 bg-sidebar/95 backdrop-blur-md text-sidebar-foreground border-b border-sidebar-border"
       >
-        <div className="max-w-7xl mx-auto px-4 lg:px-6 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 lg:gap-5 min-w-0">
+        <div className="w-full px-3 lg:px-4 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 lg:gap-4 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((v) => !v)}
+              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!sidebarCollapsed}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors shrink-0"
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+
             <Link
               href={user?.role === "SUPER_ADMIN" ? "/admin" : "/"}
               onClick={() => setOpenMenu(null)}
@@ -647,11 +669,115 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="flex-1 p-3.5 sm:p-4 md:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 max-w-7xl w-full mx-auto">
-        <PwaInstallBanner />
-        {children}
-      </main>
+      {/* Desktop Body: Collapsible Sidebar + Main Content */}
+      <div className="flex-1 flex min-w-0">
+        <aside
+          aria-label="Sidebar Navigation"
+          className={`hidden md:flex md:flex-col shrink-0 bg-sidebar text-sidebar-foreground border-r border-sidebar-border sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto transition-[width] duration-200 z-20 ${
+            sidebarCollapsed ? "w-16" : "w-60"
+          }`}
+        >
+          <nav className={sidebarCollapsed ? "p-2 space-y-1.5" : "p-2.5 space-y-3 pb-6"}>
+            {NAV_GROUPS.map((group, groupIdx) => {
+              const visibleItems = filterByRole(group.items);
+              if (visibleItems.length === 0) return null;
+
+              const hasActiveItem = visibleItems.some((item) =>
+                isItemActive(item.href, pathname)
+              );
+              const isOpen =
+                collapsedGroups[group.label] !== undefined
+                  ? !collapsedGroups[group.label]
+                  : !DEFAULT_COLLAPSED_GROUPS.has(group.label) || hasActiveItem;
+
+              if (sidebarCollapsed) {
+                return (
+                  <div
+                    key={group.label}
+                    className={
+                      groupIdx > 0
+                        ? "pt-1.5 border-t border-sidebar-border/60 space-y-1"
+                        : "space-y-1"
+                    }
+                  >
+                    {visibleItems.map((item) => {
+                      const Icon = item.icon;
+                      const active = isItemActive(item.href, pathname);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          title={item.label}
+                          aria-label={item.label}
+                          className={`flex items-center justify-center w-10 h-10 mx-auto rounded-xl transition-colors ${
+                            active
+                              ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-xs"
+                              : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                          }`}
+                        >
+                          <Icon className="w-4 h-4 shrink-0" />
+                        </Link>
+                      );
+                    })}
+                  </div>
+                );
+              }
+
+              return (
+                <div key={group.label}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() =>
+                      setCollapsedGroups((prev) => ({
+                        ...prev,
+                        [group.label]: isOpen,
+                      }))
+                    }
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/50 transition-colors"
+                  >
+                    <span>{group.label}</span>
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                        isOpen ? "rotate-90" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {isOpen && (
+                    <div className="mt-1 space-y-0.5">
+                      {visibleItems.map((item) => {
+                        const Icon = item.icon;
+                        const active = isItemActive(item.href, pathname);
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] transition-colors ${
+                              active
+                                ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold shadow-xs"
+                                : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                            }`}
+                          >
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+        </aside>
+
+        {/* Main Content */}
+        <main className="flex-1 min-w-0 p-3.5 sm:p-4 md:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 max-w-7xl w-full mx-auto">
+          <PwaInstallBanner />
+          {children}
+        </main>
+      </div>
 
       {/* Mobile Native Sticky Bottom Tab Bar */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 bg-card/90 backdrop-blur-lg border-t border-border/80 z-30 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
