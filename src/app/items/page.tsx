@@ -79,7 +79,7 @@ const TYPE_CONFIG: Record<
     label: "New Phone",
     buttonLabel: "Add New Phone",
     nameLabel: "Model / Variant Name",
-    namePlaceholder: "e.g. iPhone 15 128GB Black",
+    namePlaceholder: "e.g. iPhone 15 128GB",
     codeLabel: "HSN Code",
     defaultCode: "8517",
     defaultGst: "18",
@@ -454,34 +454,34 @@ export default function ItemsPage() {
       </div>
 
       <Card>
-        <CardHeader className="pb-3">
+        <CardHeader className="pb-2 sm:pb-3">
           <CardTitle className="text-base">Create Item by Type</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <Tabs value={activeType} onValueChange={handleTabChange}>
-            <TabsList className="flex flex-wrap h-auto gap-1">
-              <TabsTrigger value="NEW_PHONE" className="gap-1.5 px-3 py-1.5">
-                <Smartphone className="w-4 h-4" />
-                New Phone
+        <CardContent className="space-y-5">
+          <Tabs value={activeType} onValueChange={handleTabChange} className="w-full">
+            <TabsList className="grid h-auto w-full grid-cols-2 gap-2 rounded-xl bg-slate-100 p-2 sm:grid-cols-4">
+              <TabsTrigger value="NEW_PHONE" className="min-w-0 gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs sm:text-sm">
+                <Smartphone className="h-4 w-4 shrink-0" />
+                <span>New Phone</span>
               </TabsTrigger>
-              <TabsTrigger value="USED_PHONE" className="gap-1.5 px-3 py-1.5">
-                <RefreshCw className="w-4 h-4" />
-                Used Phone
+              <TabsTrigger value="USED_PHONE" className="min-w-0 gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs sm:text-sm">
+                <RefreshCw className="h-4 w-4 shrink-0" />
+                <span>Used Phone</span>
               </TabsTrigger>
-              <TabsTrigger value="ACCESSORY" className="gap-1.5 px-3 py-1.5">
-                <Headphones className="w-4 h-4" />
-                Accessory
+              <TabsTrigger value="ACCESSORY" className="min-w-0 gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs sm:text-sm">
+                <Headphones className="h-4 w-4 shrink-0" />
+                <span>Accessory</span>
               </TabsTrigger>
-              <TabsTrigger value="SERVICE" className="gap-1.5 px-3 py-1.5">
-                <Wrench className="w-4 h-4" />
-                Service
+              <TabsTrigger value="SERVICE" className="min-w-0 gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs sm:text-sm">
+                <Wrench className="h-4 w-4 shrink-0" />
+                <span>Service</span>
               </TabsTrigger>
             </TabsList>
           </Tabs>
 
-          <form onSubmit={handleCreate} className="space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
-              <div className={cfg.showBrand ? "md:col-span-5" : "md:col-span-8"}>
+          <form onSubmit={handleCreate} className="space-y-5">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-start md:gap-3">
+              <div className={cfg.showBrand ? "space-y-1.5 md:col-span-5" : "space-y-1.5 md:col-span-8"}>
                 <Label htmlFor="name">{cfg.nameLabel}</Label>
                 {activeType === "NEW_PHONE" || activeType === "USED_PHONE" ? (
                   <div className="relative">
@@ -521,7 +521,7 @@ export default function ItemsPage() {
               </div>
 
               {cfg.showBrand && (
-                <div className="md:col-span-3">
+                <div className="space-y-1.5 md:col-span-3">
                   <Label htmlFor="brand">Brand (optional)</Label>
                   <SearchableSelect
                     id="brand"
@@ -539,7 +539,7 @@ export default function ItemsPage() {
                 </div>
               )}
 
-              <div className="md:col-span-4">
+              <div className="space-y-1.5 md:col-span-4">
                 <Label htmlFor="defaultSale">{cfg.priceLabel}</Label>
                 <Input
                   id="defaultSale"
