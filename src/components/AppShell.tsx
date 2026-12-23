@@ -139,6 +139,7 @@ const TOP_DIRECT_LINKS: NavItem[] = [
   { href: "/admin", label: "Manage Clients", icon: Building2, roles: ["SUPER_ADMIN"] },
   { href: "/sales/new", label: "Sale", icon: Receipt, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
   { href: "/purchases/new", label: "Buy Stock", icon: ShoppingBag, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+  { href: "/items", label: "Products", icon: Package, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
   { href: "/repairs", label: "Repairs", icon: Wrench, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
 ];
 
