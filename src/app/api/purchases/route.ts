@@ -1,0 +1,79 @@
+import { NextRequest } from "next/server";
+import { rupeesToPaise } from "@/lib/money";
+import {
+  postSupplierPurchase,
+  postWalkInUsedPhonePurchase,
+} from "@/lib/purchase-engine";
+import { jsonError, jsonOk } from "@/lib/serialize";
+
+function parseDate(dateStr: string): Date {
+  const d = new Date(`${dateStr}T00:00:00.000Z`);
+  if (Number.isNaN(d.getTime())) throw new Error(`Invalid date: ${dateStr}`);
+  return d;
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const mode = String(body.mode ?? "SUPPLIER");
+    const voucherDate = parseDate(String(body.voucherDate ?? ""));
+
+    if (mode === "WALK_IN_USED") {
+      const rawPhones = Array.isArray(body.phones) ? body.phones : null;
+      const phones = rawPhones
+        ? rawPhones.map((p: Record<string, unknown>) => ({
+            itemMasterId: String(p.itemMasterId ?? ""),
+            imei: String(p.imei ?? ""),
+            imei2: p.imei2 ? String(p.imei2) : undefined,
+            purchaseCostPaise: rupeesToPaise(String(p.purchaseCostRupees ?? "0")),
+            conditionNotes: p.conditionNotes ? String(p.conditionNotes) : undefined,
+          }))
+        : undefined;
+
+      const voucher = await postWalkInUsedPhonePurchase({
+        voucherDate,
+        phones,
+        itemMasterId: body.itemMasterId ? String(body.itemMasterId) : undefined,
+        imei: body.imei ? String(body.imei) : undefined,
+        imei2: body.imei2 ? String(body.imei2) : undefined,
+        purchaseCostPaise: body.purchaseCostRupees
+          ? rupeesToPaise(String(body.purchaseCostRupees))
+          : undefined,
+        paymentAccountId: String(body.paymentAccountId ?? ""),
+        sellerName: String(body.sellerName ?? ""),
+        sellerPhone: String(body.sellerPhone ?? ""),
+        idProofType: String(body.idProofType ?? ""),
+        idProofNumber: String(body.idProofNumber ?? ""),
+        sellerAddress: body.sellerAddress ? String(body.sellerAddress) : undefined,
+        declarationSigned: Boolean(body.declarationSigned),
+        conditionNotes: body.conditionNotes ? String(body.conditionNotes) : undefined,
+        narration: body.narration ? String(body.narration) : undefined,
+      });
+      return jsonOk({ voucher }, 201);
+    }
+
+    const rawLines = Array.isArray(body.lines) ? body.lines : [];
+    const lines = rawLines.map((l: Record<string, unknown>) => ({
+      itemMasterId: String(l.itemMasterId ?? ""),
+      quantity: Number(l.quantity ?? 1),
+      unitPricePaise: rupeesToPaise(String(l.unitPriceRupees ?? "0")),
+      imei: l.imei ? String(l.imei) : undefined,
+      imei2: l.imei2 ? String(l.imei2) : undefined,
+    }));
+
+    const voucher = await postSupplierPurchase({
+      voucherDate,
+      supplierId: String(body.supplierId ?? ""),
+      paymentMode: body.paymentMode === "CASH_BANK" ? "CASH_BANK" : "CREDIT",
+      cashBankAccountId: body.cashBankAccountId
+        ? String(body.cashBankAccountId)
+        : undefined,
+      referenceNo: body.referenceNo ? String(body.referenceNo) : undefined,
+      narration: body.narration ? String(body.narration) : undefined,
+      lines,
+    });
+    return jsonOk({ voucher }, 201);
+  } catch (err) {
+    return jsonError(err instanceof Error ? err.message : "Failed to post purchase", 400);
+  }
+}

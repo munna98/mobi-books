@@ -1,0 +1,16 @@
+{
+  "name": "Mobi Home — Shop Billing & Accounts",
+  "short_name": "Mobi Home",
+  "description": "Billing, inventory, GST & double-entry accounting for mobile phone shops",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

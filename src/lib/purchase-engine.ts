@@ -1,0 +1,708 @@
+import { ItemType, PrismaClient } from "@prisma/client";
+import { prisma } from "./prisma";
+import { postVoucher, LedgerLineInput } from "./voucher-engine";
+import { SHOP_STATE_CODE, splitNormalGst } from "./shop-config";
+
+export interface SupplierPurchaseLineInput {
+  itemMasterId: string;
+  quantity: number;
+  unitPricePaise: bigint; // Taxable base per unit
+  imei?: string;
+  imei2?: string;
+}
+
+export interface SupplierPurchaseInput {
+  voucherDate: Date;
+  supplierId: string;
+  paymentMode: "CREDIT" | "CASH_BANK";
+  cashBankAccountId?: string;
+  referenceNo?: string;
+  narration?: string;
+  lines: SupplierPurchaseLineInput[];
+}
+
+export interface WalkInUsedPhoneLine {
+  itemMasterId: string;
+  imei: string;
+  imei2?: string;
+  purchaseCostPaise: bigint;
+  conditionNotes?: string;
+}
+
+export interface WalkInUsedPhoneInput {
+  voucherDate: Date;
+  // Single-phone fields (optional if `phones` array is provided)
+  itemMasterId?: string;
+  imei?: string;
+  imei2?: string;
+  purchaseCostPaise?: bigint;
+  conditionNotes?: string;
+  // Bulk lot field
+  phones?: WalkInUsedPhoneLine[];
+  paymentAccountId: string; // Cash or Bank
+  sellerName: string;
+  sellerPhone: string;
+  idProofType: string;
+  idProofNumber: string;
+  sellerAddress?: string;
+  declarationSigned: boolean;
+  narration?: string;
+}
+
+export interface DebitNoteLineInput {
+  itemMasterId: string;
+  quantity: number;
+  unitPricePaise: bigint;
+  gstRateBps: number;
+  imei?: string;
+}
+
+export interface DebitNoteInput {
+  voucherDate: Date;
+  supplierId: string;
+  settlementMode: "PARTY" | "CASH_BANK";
+  cashBankAccountId?: string;
+  targetPurchaseVoucherId?: string;
+  referenceNo?: string;
+  narration?: string;
+  lines: DebitNoteLineInput[];
+}
+
+async function getAccountByCode(tx: Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0], code: string) {
+  const acc = await tx.ledgerAccount.findUnique({ where: { code } });
+  if (!acc) throw new Error(`System account ${code} not found.`);
+  return acc;
+}
+
+export async function postSupplierPurchase(
+  input: SupplierPurchaseInput,
+  client: PrismaClient = prisma
+) {
+  if (!input.lines || input.lines.length === 0) {
+    throw new Error("Purchase must have at least one line.");
+  }
+
+  return client.$transaction(async (tx) => {
+    const supplier = await tx.party.findUnique({
+      where: { id: input.supplierId },
+    });
+    if (!supplier) throw new Error("Supplier not found.");
+
+    const isInterState = supplier.stateCode !== SHOP_STATE_CODE;
+
+    const newPhoneStockAcc = await getAccountByCode(tx, "1201");
+    const usedPhoneStockAcc = await getAccountByCode(tx, "1202");
+    const accessoryStockAcc = await getAccountByCode(tx, "1203");
+    const inputCgstAcc = await getAccountByCode(tx, "1301");
+    const inputSgstAcc = await getAccountByCode(tx, "1302");
+    const inputIgstAcc = await getAccountByCode(tx, "1303");
+
+    let newPhoneTotal = 0n;
+    let usedPhoneTotal = 0n;
+    let accessoryTotal = 0n;
+    let totalCgst = 0n;
+    let totalSgst = 0n;
+    let totalIgst = 0n;
+
+    const preparedLines: Array<{
+      itemMasterId: string;
+      itemType: ItemType;
+      description: string;
+      quantity: number;
+      unitPricePaise: bigint;
+      taxablePaise: bigint;
+      gstRateBps: number;
+      cgstPaise: bigint;
+      sgstPaise: bigint;
+      igstPaise: bigint;
+      totalPaise: bigint;
+      imei?: string;
+      imei2?: string;
+    }> = [];
+
+    for (const line of input.lines) {
+      const item = await tx.itemMaster.findUnique({
+        where: { id: line.itemMasterId },
+      });
+      if (!item) throw new Error(`Item ${line.itemMasterId} not found.`);
+      if (
+        item.itemType !== "NEW_PHONE" &&
+        item.itemType !== "USED_PHONE" &&
+        item.itemType !== "ACCESSORY"
+      ) {
+        throw new Error(
+          `Supplier purchase only supports NEW_PHONE, USED_PHONE, or ACCESSORY (got ${item.itemType}).`
+        );
+      }
+      if (line.unitPricePaise <= 0n) {
+        throw new Error("Unit price must be greater than zero.");
+      }
+      if (item.itemType === "NEW_PHONE" || item.itemType === "USED_PHONE") {
+        if (!line.imei || !line.imei.trim()) {
+          throw new Error(`IMEI is required for phone "${item.name}".`);
+        }
+        if (line.quantity !== 1) {
+          throw new Error("Phone lines must have quantity = 1 per IMEI.");
+        }
+      } else if (line.quantity <= 0) {
+        throw new Error("Quantity must be greater than zero.");
+      }
+
+      const taxablePaise = line.unitPricePaise * BigInt(line.quantity);
+      // Used phones never claim Input GST credit
+      const effectiveGstBps = item.itemType === "USED_PHONE" ? 0 : item.gstRateBps;
+      const gst = splitNormalGst(taxablePaise, effectiveGstBps, isInterState);
+      const lineTotal = taxablePaise + gst.totalGstPaise;
+
+      if (item.itemType === "NEW_PHONE") {
+        newPhoneTotal += taxablePaise;
+      } else if (item.itemType === "USED_PHONE") {
+        usedPhoneTotal += taxablePaise;
+      } else {
+        accessoryTotal += taxablePaise;
+      }
+      totalCgst += gst.cgstPaise;
+      totalSgst += gst.sgstPaise;
+      totalIgst += gst.igstPaise;
+
+      preparedLines.push({
+        itemMasterId: item.id,
+        itemType: item.itemType,
+        description: item.name,
+        quantity: line.quantity,
+        unitPricePaise: line.unitPricePaise,
+        taxablePaise,
+        gstRateBps: effectiveGstBps,
+        cgstPaise: gst.cgstPaise,
+        sgstPaise: gst.sgstPaise,
+        igstPaise: gst.igstPaise,
+        totalPaise: lineTotal,
+        imei: line.imei?.trim(),
+        imei2: line.imei2?.trim(),
+      });
+    }
+
+    const grandTotal =
+      newPhoneTotal + usedPhoneTotal + accessoryTotal + totalCgst + totalSgst + totalIgst;
+
+    const ledgerLines: LedgerLineInput[] = [];
+    if (newPhoneTotal > 0n) {
+      ledgerLines.push({
+        accountId: newPhoneStockAcc.id,
+        debitPaise: newPhoneTotal,
+        creditPaise: 0n,
+      });
+    }
+    if (usedPhoneTotal > 0n) {
+      ledgerLines.push({
+        accountId: usedPhoneStockAcc.id,
+        debitPaise: usedPhoneTotal,
+        creditPaise: 0n,
+      });
+    }
+    if (accessoryTotal > 0n) {
+      ledgerLines.push({
+        accountId: accessoryStockAcc.id,
+        debitPaise: accessoryTotal,
+        creditPaise: 0n,
+      });
+    }
+    if (totalCgst > 0n) {
+      ledgerLines.push({
+        accountId: inputCgstAcc.id,
+        debitPaise: totalCgst,
+        creditPaise: 0n,
+      });
+    }
+    if (totalSgst > 0n) {
+      ledgerLines.push({
+        accountId: inputSgstAcc.id,
+        debitPaise: totalSgst,
+        creditPaise: 0n,
+      });
+    }
+    if (totalIgst > 0n) {
+      ledgerLines.push({
+        accountId: inputIgstAcc.id,
+        debitPaise: totalIgst,
+        creditPaise: 0n,
+      });
+    }
+
+    if (input.paymentMode === "CREDIT") {
+      ledgerLines.push({
+        accountId: supplier.accountId,
+        partyId: supplier.id,
+        debitPaise: 0n,
+        creditPaise: grandTotal,
+      });
+    } else {
+      if (!input.cashBankAccountId) {
+        throw new Error("Cash/Bank account is required for cash purchase.");
+      }
+      ledgerLines.push({
+        accountId: input.cashBankAccountId,
+        debitPaise: 0n,
+        creditPaise: grandTotal,
+      });
+    }
+
+    const voucher = await postVoucher(
+      {
+        voucherType: "PURCHASE",
+        voucherDate: input.voucherDate,
+        partyId: supplier.id,
+        referenceNo: input.referenceNo,
+        narration: input.narration ?? `Purchase from ${supplier.name}`,
+        lines: ledgerLines,
+      },
+      tx
+    );
+
+    for (const pl of preparedLines) {
+      await tx.purchaseLine.create({
+        data: {
+          voucherId: voucher.id,
+          itemMasterId: pl.itemMasterId,
+          itemType: pl.itemType,
+          description: pl.description,
+          quantity: pl.quantity,
+          unitPricePaise: pl.unitPricePaise,
+          taxablePaise: pl.taxablePaise,
+          gstRateBps: pl.gstRateBps,
+          cgstPaise: pl.cgstPaise,
+          sgstPaise: pl.sgstPaise,
+          igstPaise: pl.igstPaise,
+          totalPaise: pl.totalPaise,
+          imei: pl.imei ?? null,
+        },
+      });
+
+      if ((pl.itemType === "NEW_PHONE" || pl.itemType === "USED_PHONE") && pl.imei) {
+        const phoneUnit = await tx.phoneUnit.create({
+          data: {
+            imei: pl.imei,
+            imei2: pl.imei2 ?? null,
+            itemMasterId: pl.itemMasterId,
+            itemType: pl.itemType,
+            status: "IN_STOCK",
+            purchaseCostPaise: pl.unitPricePaise,
+            purchaseVoucherId: voucher.id,
+          },
+        });
+        await tx.stockMovement.create({
+          data: {
+            voucherId: voucher.id,
+            itemMasterId: pl.itemMasterId,
+            phoneUnitId: phoneUnit.id,
+            itemType: pl.itemType,
+            qtyDelta: 1,
+            unitCostPaise: pl.unitPricePaise,
+            totalCostPaise: pl.taxablePaise,
+          },
+        });
+      } else {
+        const current = await tx.itemMaster.findUniqueOrThrow({
+          where: { id: pl.itemMasterId },
+        });
+        const oldVal = BigInt(current.stockQty) * current.avgCostPaise;
+        const newQty = current.stockQty + pl.quantity;
+        const newAvg =
+          newQty > 0 ? (oldVal + pl.taxablePaise) / BigInt(newQty) : 0n;
+
+        await tx.itemMaster.update({
+          where: { id: pl.itemMasterId },
+          data: {
+            stockQty: { increment: pl.quantity },
+            avgCostPaise: newAvg,
+          },
+        });
+        await tx.stockMovement.create({
+          data: {
+            voucherId: voucher.id,
+            itemMasterId: pl.itemMasterId,
+            itemType: "ACCESSORY",
+            qtyDelta: pl.quantity,
+            unitCostPaise: pl.unitPricePaise,
+            totalCostPaise: pl.taxablePaise,
+          },
+        });
+      }
+    }
+
+    return voucher;
+  });
+}
+
+export async function postWalkInUsedPhonePurchase(
+  input: WalkInUsedPhoneInput,
+  client: PrismaClient = prisma
+) {
+  if (!input.declarationSigned) {
+    throw new Error("Walk-in seller declaration must be signed.");
+  }
+  if (!input.sellerName.trim() || !input.sellerPhone.trim()) {
+    throw new Error("Seller name and phone are required.");
+  }
+  if (!input.idProofType.trim() || !input.idProofNumber.trim()) {
+    throw new Error("Seller ID proof type and number are required.");
+  }
+
+  const phones: WalkInUsedPhoneLine[] =
+    input.phones && input.phones.length > 0
+      ? input.phones
+      : input.itemMasterId && input.imei && input.purchaseCostPaise
+      ? [
+          {
+            itemMasterId: input.itemMasterId,
+            imei: input.imei,
+            imei2: input.imei2,
+            purchaseCostPaise: input.purchaseCostPaise,
+            conditionNotes: input.conditionNotes,
+          },
+        ]
+      : [];
+
+  if (phones.length === 0) {
+    throw new Error("At least one used phone (with IMEI and cost) is required.");
+  }
+
+  let totalCostPaise = 0n;
+  for (const p of phones) {
+    if (!p.imei.trim()) throw new Error("IMEI is required for every used phone.");
+    if (p.purchaseCostPaise <= 0n) {
+      throw new Error("Purchase cost must be greater than zero for every phone.");
+    }
+    totalCostPaise += p.purchaseCostPaise;
+  }
+
+  return client.$transaction(async (tx) => {
+    const usedStockAcc = await getAccountByCode(tx, "1202");
+
+    const itemMap = new Map<string, { id: string; name: string }>();
+    for (const p of phones) {
+      if (!itemMap.has(p.itemMasterId)) {
+        const item = await tx.itemMaster.findUnique({
+          where: { id: p.itemMasterId },
+        });
+        if (!item || item.itemType !== "USED_PHONE") {
+          throw new Error("Selected item must be of type USED_PHONE.");
+        }
+        itemMap.set(p.itemMasterId, { id: item.id, name: item.name });
+      }
+    }
+
+    // NO Input GST posted on used phone purchase
+    const voucher = await postVoucher(
+      {
+        voucherType: "PURCHASE",
+        voucherDate: input.voucherDate,
+        narration:
+          input.narration ??
+          `Used phone purchase (${phones.length} unit${phones.length > 1 ? "s" : ""}) from ${input.sellerName}`,
+        lines: [
+          {
+            accountId: usedStockAcc.id,
+            debitPaise: totalCostPaise,
+            creditPaise: 0n,
+          },
+          {
+            accountId: input.paymentAccountId,
+            debitPaise: 0n,
+            creditPaise: totalCostPaise,
+          },
+        ],
+      },
+      tx
+    );
+
+    await tx.walkInSellerDetail.create({
+      data: {
+        voucherId: voucher.id,
+        sellerName: input.sellerName.trim(),
+        sellerPhone: input.sellerPhone.trim(),
+        idProofType: input.idProofType.trim(),
+        idProofNumber: input.idProofNumber.trim(),
+        sellerAddress: input.sellerAddress?.trim() || null,
+        declarationSigned: true,
+      },
+    });
+
+    for (const p of phones) {
+      const item = itemMap.get(p.itemMasterId)!;
+      const imei = p.imei.trim();
+
+      await tx.purchaseLine.create({
+        data: {
+          voucherId: voucher.id,
+          itemMasterId: item.id,
+          itemType: "USED_PHONE",
+          description: item.name,
+          quantity: 1,
+          unitPricePaise: p.purchaseCostPaise,
+          taxablePaise: p.purchaseCostPaise,
+          gstRateBps: 0,
+          cgstPaise: 0n,
+          sgstPaise: 0n,
+          igstPaise: 0n,
+          totalPaise: p.purchaseCostPaise,
+          imei,
+        },
+      });
+
+      const phoneUnit = await tx.phoneUnit.create({
+        data: {
+          imei,
+          imei2: p.imei2?.trim() || null,
+          itemMasterId: item.id,
+          itemType: "USED_PHONE",
+          status: "IN_STOCK",
+          purchaseCostPaise: p.purchaseCostPaise,
+          purchaseVoucherId: voucher.id,
+          conditionNotes: p.conditionNotes?.trim() || null,
+        },
+      });
+
+      await tx.stockMovement.create({
+        data: {
+          voucherId: voucher.id,
+          itemMasterId: item.id,
+          phoneUnitId: phoneUnit.id,
+          itemType: "USED_PHONE",
+          qtyDelta: 1,
+          unitCostPaise: p.purchaseCostPaise,
+          totalCostPaise: p.purchaseCostPaise,
+        },
+      });
+    }
+
+    return voucher;
+  });
+}
+
+export async function postDebitNote(
+  input: DebitNoteInput,
+  client: PrismaClient = prisma
+) {
+  if (!input.lines || input.lines.length === 0) {
+    throw new Error("Debit note must have at least one line.");
+  }
+
+  return client.$transaction(async (tx) => {
+    const supplier = await tx.party.findUnique({
+      where: { id: input.supplierId },
+    });
+    if (!supplier) throw new Error("Supplier not found.");
+
+    const isInterState = supplier.stateCode !== SHOP_STATE_CODE;
+
+    const newPhoneStockAcc = await getAccountByCode(tx, "1201");
+    const usedPhoneStockAcc = await getAccountByCode(tx, "1202");
+    const accessoryStockAcc = await getAccountByCode(tx, "1203");
+    const inputCgstAcc = await getAccountByCode(tx, "1301");
+    const inputSgstAcc = await getAccountByCode(tx, "1302");
+    const inputIgstAcc = await getAccountByCode(tx, "1303");
+
+    let newPhoneTotal = 0n;
+    let usedPhoneTotal = 0n;
+    let accessoryTotal = 0n;
+    let totalCgst = 0n;
+    let totalSgst = 0n;
+    let totalIgst = 0n;
+
+    const actions: Array<() => Promise<void>> = [];
+
+    for (const line of input.lines) {
+      const item = await tx.itemMaster.findUnique({
+        where: { id: line.itemMasterId },
+      });
+      if (!item) throw new Error("Item not found.");
+
+      const taxablePaise = line.unitPricePaise * BigInt(line.quantity);
+      const gst = splitNormalGst(taxablePaise, line.gstRateBps, isInterState);
+
+      if (item.itemType === "NEW_PHONE") {
+        if (!line.imei) throw new Error("IMEI is required to return a phone.");
+        const unit = await tx.phoneUnit.findUnique({
+          where: { imei: line.imei.trim() },
+        });
+        if (!unit) throw new Error(`IMEI ${line.imei} not found.`);
+        if (unit.status !== "IN_STOCK") {
+          throw new Error(`IMEI ${line.imei} is ${unit.status} and cannot be returned.`);
+        }
+        newPhoneTotal += taxablePaise;
+        actions.push(async () => {
+          await tx.phoneUnit.update({
+            where: { id: unit.id },
+            data: { status: "RETURNED_TO_SUPPLIER" },
+          });
+          await tx.stockMovement.create({
+            data: {
+              voucherId: "__VOUCHER_ID__",
+              itemMasterId: item.id,
+              phoneUnitId: unit.id,
+              itemType: "NEW_PHONE",
+              qtyDelta: -1,
+              unitCostPaise: line.unitPricePaise,
+              totalCostPaise: taxablePaise,
+            },
+          });
+        });
+      } else if (item.itemType === "ACCESSORY") {
+        if (item.stockQty < line.quantity) {
+          throw new Error(`Insufficient stock for "${item.name}".`);
+        }
+        accessoryTotal += taxablePaise;
+        actions.push(async () => {
+          await tx.itemMaster.update({
+            where: { id: item.id },
+            data: { stockQty: { decrement: line.quantity } },
+          });
+          await tx.stockMovement.create({
+            data: {
+              voucherId: "__VOUCHER_ID__",
+              itemMasterId: item.id,
+              itemType: "ACCESSORY",
+              qtyDelta: -line.quantity,
+              unitCostPaise: line.unitPricePaise,
+              totalCostPaise: taxablePaise,
+            },
+          });
+        });
+      } else {
+        throw new Error(`Cannot return ${item.itemType} on a supplier debit note.`);
+      }
+
+      totalCgst += gst.cgstPaise;
+      totalSgst += gst.sgstPaise;
+      totalIgst += gst.igstPaise;
+    }
+
+    const grandTotal =
+      newPhoneTotal + accessoryTotal + totalCgst + totalSgst + totalIgst;
+
+    const ledgerLines: LedgerLineInput[] = [];
+    if (input.settlementMode === "PARTY") {
+      ledgerLines.push({
+        accountId: supplier.accountId,
+        partyId: supplier.id,
+        debitPaise: grandTotal,
+        creditPaise: 0n,
+      });
+    } else {
+      if (!input.cashBankAccountId) {
+        throw new Error("Cash/Bank account is required for cash refund.");
+      }
+      ledgerLines.push({
+        accountId: input.cashBankAccountId,
+        debitPaise: grandTotal,
+        creditPaise: 0n,
+      });
+    }
+
+    if (newPhoneTotal > 0n) {
+      ledgerLines.push({
+        accountId: newPhoneStockAcc.id,
+        debitPaise: 0n,
+        creditPaise: newPhoneTotal,
+      });
+    }
+    if (accessoryTotal > 0n) {
+      ledgerLines.push({
+        accountId: accessoryStockAcc.id,
+        debitPaise: 0n,
+        creditPaise: accessoryTotal,
+      });
+    }
+    if (totalCgst > 0n) {
+      ledgerLines.push({
+        accountId: inputCgstAcc.id,
+        debitPaise: 0n,
+        creditPaise: totalCgst,
+      });
+    }
+    if (totalSgst > 0n) {
+      ledgerLines.push({
+        accountId: inputSgstAcc.id,
+        debitPaise: 0n,
+        creditPaise: totalSgst,
+      });
+    }
+    if (totalIgst > 0n) {
+      ledgerLines.push({
+        accountId: inputIgstAcc.id,
+        debitPaise: 0n,
+        creditPaise: totalIgst,
+      });
+    }
+
+    const voucher = await postVoucher(
+      {
+        voucherType: "DEBIT_NOTE",
+        voucherDate: input.voucherDate,
+        partyId: supplier.id,
+        referenceNo: input.referenceNo,
+        narration: input.narration ?? `Purchase return to ${supplier.name}`,
+        lines: ledgerLines,
+        allocations:
+          input.settlementMode === "PARTY" && input.targetPurchaseVoucherId
+            ? [
+                {
+                  targetVoucherId: input.targetPurchaseVoucherId,
+                  partyId: supplier.id,
+                  allocationType: "AGAINST_BILL",
+                  amountPaise: grandTotal,
+                },
+              ]
+            : undefined,
+      },
+      tx
+    );
+
+    // Execute stock updates and movements with real voucher.id
+    for (const line of input.lines) {
+      const item = await tx.itemMaster.findUniqueOrThrow({
+        where: { id: line.itemMasterId },
+      });
+      const taxablePaise = line.unitPricePaise * BigInt(line.quantity);
+      if (item.itemType === "NEW_PHONE" && line.imei) {
+        const unit = await tx.phoneUnit.findUniqueOrThrow({
+          where: { imei: line.imei.trim() },
+        });
+        await tx.phoneUnit.update({
+          where: { id: unit.id },
+          data: { status: "RETURNED_TO_SUPPLIER" },
+        });
+        await tx.stockMovement.create({
+          data: {
+            voucherId: voucher.id,
+            itemMasterId: item.id,
+            phoneUnitId: unit.id,
+            itemType: "NEW_PHONE",
+            qtyDelta: -1,
+            unitCostPaise: line.unitPricePaise,
+            totalCostPaise: taxablePaise,
+          },
+        });
+      } else if (item.itemType === "ACCESSORY") {
+        await tx.itemMaster.update({
+          where: { id: item.id },
+          data: { stockQty: { decrement: line.quantity } },
+        });
+        await tx.stockMovement.create({
+          data: {
+            voucherId: voucher.id,
+            itemMasterId: item.id,
+            itemType: "ACCESSORY",
+            qtyDelta: -line.quantity,
+            unitCostPaise: line.unitPricePaise,
+            totalCostPaise: taxablePaise,
+          },
+        });
+      }
+    }
+
+    void actions;
+    return voucher;
+  });
+}

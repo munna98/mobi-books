@@ -1,0 +1,476 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+enum AccountSubGroup {
+  CASH
+  BANK
+  RECEIVABLE
+  PAYABLE
+  STOCK
+  GST_INPUT
+  GST_OUTPUT
+  FIXED_ASSET
+  CURRENT_LIABILITY
+  CAPITAL
+  SALES
+  PURCHASE
+  DIRECT_EXPENSE
+  INDIRECT_INCOME
+  INDIRECT_EXPENSE
+}
+
+enum PartyType {
+  CUSTOMER
+  SUPPLIER
+  FINANCE_COMPANY
+  CUSTOMER_SUPPLIER
+}
+
+enum VoucherType {
+  SALES
+  PURCHASE
+  RECEIPT
+  PAYMENT
+  CREDIT_NOTE
+  DEBIT_NOTE
+  JOURNAL
+  CONTRA
+}
+
+enum AllocationType {
+  AGAINST_BILL
+  ADVANCE
+  ON_ACCOUNT
+}
+
+enum ItemType {
+  NEW_PHONE
+  USED_PHONE
+  ACCESSORY
+  SERVICE
+}
+
+enum ImeiStatus {
+  IN_STOCK
+  SOLD
+  RETURNED_TO_SUPPLIER
+  RETURNED_BY_CUSTOMER
+}
+
+enum InvoiceType {
+  NORMAL_GST
+  MARGIN_SCHEME
+  SERVICE
+}
+
+enum RepairStatus {
+  RECEIVED
+  IN_REPAIR
+  READY
+  DELIVERED
+}
+
+enum UserRole {
+  OWNER
+  ACCOUNTANT
+  COUNTER_STAFF
+}
+
+model LedgerAccount {
+  id             String          @id @default(cuid())
+  code           String          @unique
+  name           String          @unique
+  accountType    AccountType
+  subGroup       AccountSubGroup
+  isSystem       Boolean         @default(false)
+  isPartyControl Boolean         @default(false)
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+
+  ledgerEntries LedgerEntry[]
+  parties       Party[]
+
+  @@index([accountType])
+  @@index([subGroup])
+  @@map("ledger_accounts")
+}
+
+model Party {
+  id            String    @id @default(cuid())
+  name          String
+  partyType     PartyType
+  phone         String?
+  gstin         String?
+  stateCode     String    @default("27")
+  address       String?
+  idProofType   String?
+  idProofNumber String?
+  accountId     String
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+
+  account       LedgerAccount    @relation(fields: [accountId], references: [id])
+  ledgerEntries LedgerEntry[]
+  vouchers      Voucher[]
+  allocations   BillAllocation[]
+  emiFinanced   EmiRecord[]      @relation("EmiFinanceCompany")
+  repairJobs    RepairJobCard[]
+
+  @@index([partyType])
+  @@index([phone])
+  @@map("parties")
+}
+
+model VoucherSequence {
+  id            String      @id @default(cuid())
+  voucherType   VoucherType
+  financialYear String
+  lastNumber    Int         @default(0)
+
+  @@unique([voucherType, financialYear])
+  @@map("voucher_sequences")
+}
+
+model Voucher {
+  id            String      @id @default(cuid())
+  voucherNumber String      @unique
+  voucherType   VoucherType
+  voucherDate   DateTime    @db.Date
+  financialYear String
+  partyId       String?
+  referenceNo   String?
+  narration     String?
+  totalPaise    BigInt
+  createdAt     DateTime    @default(now())
+
+  party               Party?               @relation(fields: [partyId], references: [id])
+  ledgerEntries       LedgerEntry[]
+  allocationsMade     BillAllocation[]     @relation("SourceVoucher")
+  allocationsReceived BillAllocation[]     @relation("TargetBill")
+  purchaseLines       PurchaseLine[]
+  walkInSeller        WalkInSellerDetail?
+  stockMovements      StockMovement[]
+  purchasedPhones     PhoneUnit[]          @relation("PhonePurchaseVoucher")
+  soldPhones          PhoneUnit[]          @relation("PhoneSaleVoucher")
+  saleLines           SaleLine[]
+  exchangeTradeIns    ExchangeTradeIn[]
+  emiRecord           EmiRecord?           @relation("EmiSaleVoucher")
+  emiSettlements      EmiRecord[]          @relation("EmiSettlementVoucher")
+  repairDeliveries    RepairJobCard[]      @relation("RepairDeliveryVoucher")
+  repairPartUsages    RepairPartUsage[]
+  refurbEntries       RefurbEntry[]
+
+  @@index([voucherDate])
+  @@index([voucherType, voucherDate])
+  @@index([partyId])
+  @@map("vouchers")
+}
+
+model LedgerEntry {
+  id          String   @id @default(cuid())
+  voucherId   String
+  accountId   String
+  partyId     String?
+  debitPaise  BigInt   @default(0)
+  creditPaise BigInt   @default(0)
+  narration   String?
+  createdAt   DateTime @default(now())
+
+  voucher Voucher       @relation(fields: [voucherId], references: [id])
+  account LedgerAccount @relation(fields: [accountId], references: [id])
+  party   Party?        @relation(fields: [partyId], references: [id])
+
+  @@index([voucherId])
+  @@index([accountId])
+  @@index([partyId])
+  @@map("ledger_entries")
+}
+
+model BillAllocation {
+  id              String         @id @default(cuid())
+  sourceVoucherId String
+  targetVoucherId String?
+  partyId         String
+  allocationType  AllocationType @default(AGAINST_BILL)
+  amountPaise     BigInt
+  createdAt       DateTime       @default(now())
+
+  sourceVoucher Voucher  @relation("SourceVoucher", fields: [sourceVoucherId], references: [id])
+  targetVoucher Voucher? @relation("TargetBill", fields: [targetVoucherId], references: [id])
+  party         Party    @relation(fields: [partyId], references: [id])
+
+  @@index([sourceVoucherId])
+  @@index([targetVoucherId])
+  @@index([partyId])
+  @@map("bill_allocations")
+}
+
+model ItemMaster {
+  id               String   @id @default(cuid())
+  name             String
+  itemType         ItemType
+  brand            String?
+  model            String?
+  sku              String?  @unique
+  barcode          String?  @unique
+  hsnSacCode       String?
+  gstRateBps       Int      @default(1800) // 1800 = 18.00%
+  stockQty         Int      @default(0)    // Quantity tracked for ACCESSORY
+  avgCostPaise     BigInt   @default(0)
+  defaultSalePaise BigInt?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  phoneUnits     PhoneUnit[]
+  purchaseLines  PurchaseLine[]
+  saleLines      SaleLine[]
+  stockMovements StockMovement[]
+  repairParts    RepairPartUsage[]
+  refurbParts    RefurbEntry[]
+
+  @@index([itemType])
+  @@index([name])
+  @@map("item_masters")
+}
+
+model PhoneUnit {
+  id                String     @id @default(cuid())
+  imei              String     @unique
+  imei2             String?
+  itemMasterId      String
+  itemType          ItemType   // NEW_PHONE or USED_PHONE
+  status            ImeiStatus @default(IN_STOCK)
+  purchaseCostPaise BigInt
+  refurbCostPaise   BigInt     @default(0)
+  purchaseVoucherId String
+  saleVoucherId     String?
+  conditionNotes    String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  itemMaster      ItemMaster      @relation(fields: [itemMasterId], references: [id])
+  purchaseVoucher Voucher         @relation("PhonePurchaseVoucher", fields: [purchaseVoucherId], references: [id])
+  saleVoucher     Voucher?        @relation("PhoneSaleVoucher", fields: [saleVoucherId], references: [id])
+  stockMovements  StockMovement[]
+  refurbEntries   RefurbEntry[]
+
+  @@index([status])
+  @@index([itemType, status])
+  @@index([itemMasterId])
+  @@map("phone_units")
+}
+
+model PurchaseLine {
+  id             String   @id @default(cuid())
+  voucherId      String
+  itemMasterId   String
+  itemType       ItemType
+  description    String
+  quantity       Int
+  unitPricePaise BigInt
+  taxablePaise   BigInt
+  gstRateBps     Int
+  cgstPaise      BigInt   @default(0)
+  sgstPaise      BigInt   @default(0)
+  igstPaise      BigInt   @default(0)
+  totalPaise     BigInt
+  imei           String?
+  createdAt      DateTime @default(now())
+
+  voucher    Voucher    @relation(fields: [voucherId], references: [id])
+  itemMaster ItemMaster @relation(fields: [itemMasterId], references: [id])
+
+  @@index([voucherId])
+  @@index([itemMasterId])
+  @@map("purchase_lines")
+}
+
+model WalkInSellerDetail {
+  id                String   @id @default(cuid())
+  voucherId         String   @unique
+  sellerName        String
+  sellerPhone       String
+  idProofType       String
+  idProofNumber     String
+  sellerAddress     String?
+  declarationSigned Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  voucher Voucher @relation(fields: [voucherId], references: [id])
+
+  @@map("walk_in_seller_details")
+}
+
+model StockMovement {
+  id             String   @id @default(cuid())
+  voucherId      String
+  itemMasterId   String
+  phoneUnitId    String?
+  itemType       ItemType
+  qtyDelta       Int
+  unitCostPaise  BigInt
+  totalCostPaise BigInt
+  createdAt      DateTime @default(now())
+
+  voucher    Voucher    @relation(fields: [voucherId], references: [id])
+  itemMaster ItemMaster @relation(fields: [itemMasterId], references: [id])
+  phoneUnit  PhoneUnit? @relation(fields: [phoneUnitId], references: [id])
+
+  @@index([voucherId])
+  @@index([itemMasterId])
+  @@index([phoneUnitId])
+  @@map("stock_movements")
+}
+
+model SaleLine {
+  id             String      @id @default(cuid())
+  voucherId      String
+  itemMasterId   String
+  itemType       ItemType
+  invoiceType    InvoiceType
+  description    String
+  quantity       Int
+  unitPricePaise BigInt      // Inclusive or taxable depending on invoice flow; stored clearly
+  taxablePaise   BigInt      // Net revenue credited to Sales / Service Income
+  gstRateBps     Int
+  cgstPaise      BigInt      @default(0)
+  sgstPaise      BigInt      @default(0)
+  igstPaise      BigInt      @default(0)
+  totalPaise     BigInt      // Gross line total (taxable + GST)
+  costPaise      BigInt      @default(0) // Purchase + refurb cost for profit / margin calc
+  marginPaise    BigInt      @default(0) // Used phone margin (selling - cost)
+  imei           String?
+  createdAt      DateTime    @default(now())
+
+  voucher    Voucher    @relation(fields: [voucherId], references: [id])
+  itemMaster ItemMaster @relation(fields: [itemMasterId], references: [id])
+
+  @@index([voucherId])
+  @@index([itemMasterId])
+  @@index([itemType])
+  @@map("sale_lines")
+}
+
+model ExchangeTradeIn {
+  id             String   @id @default(cuid())
+  voucherId      String
+  phoneUnitId    String   @unique
+  imei           String
+  itemMasterId   String
+  valuationPaise BigInt
+  createdAt      DateTime @default(now())
+
+  voucher Voucher @relation(fields: [voucherId], references: [id])
+
+  @@index([voucherId])
+  @@map("exchange_trade_ins")
+}
+
+model EmiRecord {
+  id                  String    @id @default(cuid())
+  saleVoucherId       String    @unique
+  financeCompanyId    String
+  principalPaise      BigInt
+  isSettled           Boolean   @default(false)
+  settlementVoucherId String?
+  receivedPaise       BigInt    @default(0)
+  chargesPaise        BigInt    @default(0)
+  settledAt           DateTime?
+  createdAt           DateTime  @default(now())
+
+  saleVoucher       Voucher  @relation("EmiSaleVoucher", fields: [saleVoucherId], references: [id])
+  financeCompany    Party    @relation("EmiFinanceCompany", fields: [financeCompanyId], references: [id])
+  settlementVoucher Voucher? @relation("EmiSettlementVoucher", fields: [settlementVoucherId], references: [id])
+
+  @@index([financeCompanyId, isSettled])
+  @@map("emi_records")
+}
+
+model RepairJobCard {
+  id                  String       @id @default(cuid())
+  jobNumber           String       @unique
+  customerId          String?
+  customerName        String
+  customerPhone       String
+  deviceModel         String
+  imei                String?
+  issueDescription    String
+  status              RepairStatus @default(RECEIVED)
+  estimatedPaise      BigInt       @default(0)
+  serviceChargePaise  BigInt       @default(0)
+  deliveryVoucherId   String?
+  receivedAt          DateTime     @default(now())
+  deliveredAt         DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  customer        Party?            @relation(fields: [customerId], references: [id])
+  deliveryVoucher Voucher?          @relation("RepairDeliveryVoucher", fields: [deliveryVoucherId], references: [id])
+  partsUsed       RepairPartUsage[]
+
+  @@index([status])
+  @@index([customerPhone])
+  @@map("repair_job_cards")
+}
+
+model RepairPartUsage {
+  id            String   @id @default(cuid())
+  jobCardId     String
+  itemMasterId  String
+  voucherId     String
+  quantity      Int
+  unitCostPaise BigInt
+  totalCostPaise BigInt
+  createdAt     DateTime @default(now())
+
+  jobCard    RepairJobCard @relation(fields: [jobCardId], references: [id])
+  itemMaster ItemMaster    @relation(fields: [itemMasterId], references: [id])
+  voucher    Voucher       @relation(fields: [voucherId], references: [id])
+
+  @@index([jobCardId])
+  @@map("repair_part_usages")
+}
+
+model RefurbEntry {
+  id             String   @id @default(cuid())
+  phoneUnitId    String
+  voucherId      String
+  partItemId     String?
+  partQuantity   Int      @default(0)
+  costPaise      BigInt
+  description    String
+  createdAt      DateTime @default(now())
+
+  phoneUnit PhoneUnit   @relation(fields: [phoneUnitId], references: [id])
+  voucher   Voucher     @relation(fields: [voucherId], references: [id])
+  partItem  ItemMaster? @relation(fields: [partItemId], references: [id])
+
+  @@index([phoneUnitId])
+  @@map("refurb_entries")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  name      String
+  role      UserRole
+  pinHash   String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@map("users")
+}

@@ -1,0 +1,687 @@
+import { InvoiceType, ItemType, PrismaClient } from "@prisma/client";
+import { prisma } from "./prisma";
+import { postVoucher, LedgerLineInput } from "./voucher-engine";
+import {
+  SHOP_STATE_CODE,
+  USED_PHONE_MARGIN_GST_RATE_BPS,
+  computeMarginSchemeGst,
+  splitInclusiveNormalGst,
+  splitNormalGst,
+} from "./shop-config";
+
+export interface SaleLineInput {
+  itemMasterId: string;
+  quantity: number;
+  unitPricePaise: bigint; // GST-inclusive by default (unless priceIncludesGst = false)
+  priceIncludesGst?: boolean;
+  imei?: string;
+}
+
+export interface ExchangeInput {
+  itemMasterId: string; // USED_PHONE item master
+  imei: string;
+  imei2?: string;
+  valuationPaise: bigint;
+  conditionNotes?: string;
+}
+
+export interface EmiPaymentInput {
+  financeCompanyId: string;
+  amountPaise: bigint;
+}
+
+export interface SalesInvoiceInput {
+  invoiceType: InvoiceType;
+  voucherDate: Date;
+  customerId?: string; // Optional for walk-in cash sales; required for credit sales
+  isInterState?: boolean; // Derived from customer.stateCode if customerId provided
+  referenceNo?: string;
+  narration?: string;
+  lines: SaleLineInput[];
+  exchange?: ExchangeInput;
+  cashBankPayments?: Array<{ accountId: string; amountPaise: bigint }>;
+  creditCustomerPaise?: bigint;
+  emi?: EmiPaymentInput;
+}
+
+export interface CreditNoteInput {
+  voucherDate: Date;
+  originalSaleVoucherId: string;
+  refundMode: "REVERSAL_SPLIT" | "CASH_BANK" | "PARTY";
+  cashBankAccountId?: string;
+  narration?: string;
+}
+
+export interface EmiSettlementInput {
+  emiRecordId: string;
+  voucherDate: Date;
+  bankAccountId: string;
+  receivedPaise: bigint;
+  referenceNo?: string;
+  narration?: string;
+}
+
+const SALES_ACCOUNT_CODE: Record<ItemType, string> = {
+  NEW_PHONE: "4001",
+  USED_PHONE: "4002",
+  ACCESSORY: "4003",
+  SERVICE: "4004",
+};
+
+async function getAccountByCode(
+  tx: Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0],
+  code: string
+) {
+  const acc = await tx.ledgerAccount.findUnique({ where: { code } });
+  if (!acc) throw new Error(`System account ${code} not found.`);
+  return acc;
+}
+
+export async function postSalesInvoice(
+  input: SalesInvoiceInput,
+  client: PrismaClient = prisma
+) {
+  if (!input.lines || input.lines.length === 0) {
+    throw new Error("Sales invoice must have at least one line.");
+  }
+
+  return client.$transaction(async (tx) => {
+    let customer = null;
+    if (input.customerId) {
+      customer = await tx.party.findUnique({ where: { id: input.customerId } });
+      if (!customer) throw new Error("Customer not found.");
+    }
+
+    const isInterState =
+      input.isInterState ??
+      (customer ? customer.stateCode !== SHOP_STATE_CODE : false);
+
+    if ((input.creditCustomerPaise ?? 0n) > 0n && !customer) {
+      throw new Error("Customer must be selected for credit sales.");
+    }
+
+    const usedStockAcc = await getAccountByCode(tx, "1202");
+    const financeRecvAcc = await getAccountByCode(tx, "1102");
+    const outputCgstAcc = await getAccountByCode(tx, "2101");
+    const outputSgstAcc = await getAccountByCode(tx, "2102");
+    const outputIgstAcc = await getAccountByCode(tx, "2103");
+
+    const revenueByCode = new Map<string, bigint>();
+    let totalCgst = 0n;
+    let totalSgst = 0n;
+    let totalIgst = 0n;
+    let grandTotal = 0n;
+
+    const preparedLines: Array<{
+      itemMasterId: string;
+      itemType: ItemType;
+      invoiceType: InvoiceType;
+      description: string;
+      quantity: number;
+      unitPricePaise: bigint;
+      taxablePaise: bigint;
+      gstRateBps: number;
+      cgstPaise: bigint;
+      sgstPaise: bigint;
+      igstPaise: bigint;
+      totalPaise: bigint;
+      costPaise: bigint;
+      marginPaise: bigint;
+      imei?: string;
+      phoneUnitId?: string;
+    }> = [];
+
+    for (const line of input.lines) {
+      const item = await tx.itemMaster.findUnique({
+        where: { id: line.itemMasterId },
+      });
+      if (!item) throw new Error(`Item ${line.itemMasterId} not found.`);
+      if (line.unitPricePaise <= 0n) {
+        throw new Error("Selling price must be greater than zero.");
+      }
+
+      if (input.invoiceType === "MARGIN_SCHEME" && item.itemType !== "USED_PHONE") {
+        throw new Error("Margin Scheme invoice is only for USED_PHONE items.");
+      }
+      if (input.invoiceType === "SERVICE" && item.itemType !== "SERVICE" && item.itemType !== "ACCESSORY") {
+        throw new Error("Service invoice supports SERVICE or ACCESSORY items.");
+      }
+
+      let costPaise = 0n;
+      let phoneUnitId: string | undefined;
+
+      if (item.itemType === "NEW_PHONE" || item.itemType === "USED_PHONE") {
+        if (!line.imei || !line.imei.trim()) {
+          throw new Error(`IMEI is required to sell "${item.name}".`);
+        }
+        if (line.quantity !== 1) {
+          throw new Error("Phone sale lines must have quantity = 1 per IMEI.");
+        }
+        const unit = await tx.phoneUnit.findUnique({
+          where: { imei: line.imei.trim() },
+        });
+        if (!unit) throw new Error(`IMEI ${line.imei} not found in stock.`);
+        if (unit.status !== "IN_STOCK") {
+          throw new Error(`IMEI ${line.imei} is ${unit.status} and cannot be sold.`);
+        }
+        if (unit.itemType !== item.itemType) {
+          throw new Error(`IMEI ${line.imei} is ${unit.itemType}, not ${item.itemType}.`);
+        }
+        costPaise = unit.purchaseCostPaise + unit.refurbCostPaise;
+        phoneUnitId = unit.id;
+      } else if (item.itemType === "ACCESSORY") {
+        if (line.quantity <= 0) throw new Error("Quantity must be > 0.");
+        if (item.stockQty < line.quantity) {
+          throw new Error(`Insufficient stock for "${item.name}" (available: ${item.stockQty}).`);
+        }
+        costPaise = item.avgCostPaise * BigInt(line.quantity);
+      }
+
+      const lineGrossOrBase = line.unitPricePaise * BigInt(line.quantity);
+      let taxablePaise = 0n;
+      let cgstPaise = 0n;
+      let sgstPaise = 0n;
+      let igstPaise = 0n;
+      let lineTotal = 0n;
+      let marginPaise = 0n;
+      let gstRateBps = item.gstRateBps;
+
+      if (item.itemType === "USED_PHONE") {
+        gstRateBps = USED_PHONE_MARGIN_GST_RATE_BPS;
+        const marginRes = computeMarginSchemeGst(
+          lineGrossOrBase,
+          costPaise,
+          gstRateBps,
+          isInterState
+        );
+        marginPaise = marginRes.marginPaise;
+        taxablePaise = marginRes.netRevenuePaise;
+        cgstPaise = marginRes.cgstPaise;
+        sgstPaise = marginRes.sgstPaise;
+        igstPaise = marginRes.igstPaise;
+        lineTotal = lineGrossOrBase;
+      } else {
+        const includesGst = line.priceIncludesGst ?? true;
+        if (includesGst) {
+          const split = splitInclusiveNormalGst(
+            lineGrossOrBase,
+            item.gstRateBps,
+            isInterState
+          );
+          taxablePaise = split.taxablePaise;
+          cgstPaise = split.cgstPaise;
+          sgstPaise = split.sgstPaise;
+          igstPaise = split.igstPaise;
+          lineTotal = lineGrossOrBase;
+        } else {
+          const split = splitNormalGst(lineGrossOrBase, item.gstRateBps, isInterState);
+          taxablePaise = lineGrossOrBase;
+          cgstPaise = split.cgstPaise;
+          sgstPaise = split.sgstPaise;
+          igstPaise = split.igstPaise;
+          lineTotal = lineGrossOrBase + split.totalGstPaise;
+        }
+      }
+
+      const salesCode = SALES_ACCOUNT_CODE[item.itemType];
+      revenueByCode.set(salesCode, (revenueByCode.get(salesCode) ?? 0n) + taxablePaise);
+      totalCgst += cgstPaise;
+      totalSgst += sgstPaise;
+      totalIgst += igstPaise;
+      grandTotal += lineTotal;
+
+      preparedLines.push({
+        itemMasterId: item.id,
+        itemType: item.itemType,
+        invoiceType: input.invoiceType,
+        description: item.name,
+        quantity: line.quantity,
+        unitPricePaise: line.unitPricePaise,
+        taxablePaise,
+        gstRateBps,
+        cgstPaise,
+        sgstPaise,
+        igstPaise,
+        totalPaise: lineTotal,
+        costPaise,
+        marginPaise,
+        imei: line.imei?.trim(),
+        phoneUnitId,
+      });
+    }
+
+    // Validate settlement legs sum exactly to grandTotal
+    const cashBankSum = (input.cashBankPayments ?? []).reduce(
+      (s, p) => s + p.amountPaise,
+      0n
+    );
+    const exchangeVal = input.exchange?.valuationPaise ?? 0n;
+    const creditVal = input.creditCustomerPaise ?? 0n;
+    const emiVal = input.emi?.amountPaise ?? 0n;
+
+    const totalSettlement = cashBankSum + exchangeVal + creditVal + emiVal;
+    if (totalSettlement !== grandTotal) {
+      throw new Error(
+        `Settlement total (${totalSettlement} paise) must equal invoice total (${grandTotal} paise).`
+      );
+    }
+
+    const ledgerLines: LedgerLineInput[] = [];
+
+    // Debit legs (Cash/Bank, Exchange Used Phone Stock, Finance Co Receivable, Customer Receivable)
+    for (const p of input.cashBankPayments ?? []) {
+      if (p.amountPaise > 0n) {
+        ledgerLines.push({
+          accountId: p.accountId,
+          debitPaise: p.amountPaise,
+          creditPaise: 0n,
+        });
+      }
+    }
+
+    if (input.exchange && exchangeVal > 0n) {
+      const exItem = await tx.itemMaster.findUnique({
+        where: { id: input.exchange.itemMasterId },
+      });
+      if (!exItem || exItem.itemType !== "USED_PHONE") {
+        throw new Error("Exchange item master must be of type USED_PHONE.");
+      }
+      ledgerLines.push({
+        accountId: usedStockAcc.id,
+        debitPaise: exchangeVal,
+        creditPaise: 0n,
+      });
+    }
+
+    if (input.emi && emiVal > 0n) {
+      const finCo = await tx.party.findUnique({
+        where: { id: input.emi.financeCompanyId },
+      });
+      if (!finCo || finCo.partyType !== "FINANCE_COMPANY") {
+        throw new Error("Valid Finance Company party is required for EMI.");
+      }
+      ledgerLines.push({
+        accountId: financeRecvAcc.id,
+        partyId: finCo.id,
+        debitPaise: emiVal,
+        creditPaise: 0n,
+      });
+    }
+
+    if (creditVal > 0n && customer) {
+      ledgerLines.push({
+        accountId: customer.accountId,
+        partyId: customer.id,
+        debitPaise: creditVal,
+        creditPaise: 0n,
+      });
+    }
+
+    // Credit legs (Sales accounts + Output GST)
+    for (const [code, amount] of revenueByCode.entries()) {
+      if (amount > 0n) {
+        const salesAcc = await getAccountByCode(tx, code);
+        ledgerLines.push({
+          accountId: salesAcc.id,
+          debitPaise: 0n,
+          creditPaise: amount,
+        });
+      }
+    }
+    if (totalCgst > 0n) {
+      ledgerLines.push({
+        accountId: outputCgstAcc.id,
+        debitPaise: 0n,
+        creditPaise: totalCgst,
+      });
+    }
+    if (totalSgst > 0n) {
+      ledgerLines.push({
+        accountId: outputSgstAcc.id,
+        debitPaise: 0n,
+        creditPaise: totalSgst,
+      });
+    }
+    if (totalIgst > 0n) {
+      ledgerLines.push({
+        accountId: outputIgstAcc.id,
+        debitPaise: 0n,
+        creditPaise: totalIgst,
+      });
+    }
+
+    const voucher = await postVoucher(
+      {
+        voucherType: "SALES",
+        voucherDate: input.voucherDate,
+        partyId: customer?.id ?? input.emi?.financeCompanyId ?? null,
+        referenceNo: input.referenceNo,
+        narration:
+          input.narration ??
+          `${input.invoiceType} Sale${customer ? ` to ${customer.name}` : ""}`,
+        lines: ledgerLines,
+      },
+      tx
+    );
+
+    // Record SaleLines & update stock
+    for (const sl of preparedLines) {
+      await tx.saleLine.create({
+        data: {
+          voucherId: voucher.id,
+          itemMasterId: sl.itemMasterId,
+          itemType: sl.itemType,
+          invoiceType: sl.invoiceType,
+          description: sl.description,
+          quantity: sl.quantity,
+          unitPricePaise: sl.unitPricePaise,
+          taxablePaise: sl.taxablePaise,
+          gstRateBps: sl.gstRateBps,
+          cgstPaise: sl.cgstPaise,
+          sgstPaise: sl.sgstPaise,
+          igstPaise: sl.igstPaise,
+          totalPaise: sl.totalPaise,
+          costPaise: sl.costPaise,
+          marginPaise: sl.marginPaise,
+          imei: sl.imei ?? null,
+        },
+      });
+
+      if (sl.phoneUnitId) {
+        await tx.phoneUnit.update({
+          where: { id: sl.phoneUnitId },
+          data: { status: "SOLD", saleVoucherId: voucher.id },
+        });
+        await tx.stockMovement.create({
+          data: {
+            voucherId: voucher.id,
+            itemMasterId: sl.itemMasterId,
+            phoneUnitId: sl.phoneUnitId,
+            itemType: sl.itemType,
+            qtyDelta: -1,
+            unitCostPaise: sl.costPaise,
+            totalCostPaise: sl.costPaise,
+          },
+        });
+      } else if (sl.itemType === "ACCESSORY") {
+        await tx.itemMaster.update({
+          where: { id: sl.itemMasterId },
+          data: { stockQty: { decrement: sl.quantity } },
+        });
+        await tx.stockMovement.create({
+          data: {
+            voucherId: voucher.id,
+            itemMasterId: sl.itemMasterId,
+            itemType: "ACCESSORY",
+            qtyDelta: -sl.quantity,
+            unitCostPaise: sl.costPaise / BigInt(sl.quantity),
+            totalCostPaise: sl.costPaise,
+          },
+        });
+      }
+    }
+
+    // Record Exchange old phone into Used Phone Stock
+    if (input.exchange && exchangeVal > 0n) {
+      const exUnit = await tx.phoneUnit.create({
+        data: {
+          imei: input.exchange.imei.trim(),
+          imei2: input.exchange.imei2?.trim() || null,
+          itemMasterId: input.exchange.itemMasterId,
+          itemType: "USED_PHONE",
+          status: "IN_STOCK",
+          purchaseCostPaise: exchangeVal,
+          purchaseVoucherId: voucher.id,
+          conditionNotes: input.exchange.conditionNotes?.trim() || "Exchange trade-in",
+        },
+      });
+      await tx.exchangeTradeIn.create({
+        data: {
+          voucherId: voucher.id,
+          phoneUnitId: exUnit.id,
+          imei: exUnit.imei,
+          itemMasterId: input.exchange.itemMasterId,
+          valuationPaise: exchangeVal,
+        },
+      });
+      await tx.stockMovement.create({
+        data: {
+          voucherId: voucher.id,
+          itemMasterId: input.exchange.itemMasterId,
+          phoneUnitId: exUnit.id,
+          itemType: "USED_PHONE",
+          qtyDelta: 1,
+          unitCostPaise: exchangeVal,
+          totalCostPaise: exchangeVal,
+        },
+      });
+    }
+
+    // Record EMI Receivable
+    if (input.emi && emiVal > 0n) {
+      await tx.emiRecord.create({
+        data: {
+          saleVoucherId: voucher.id,
+          financeCompanyId: input.emi.financeCompanyId,
+          principalPaise: emiVal,
+        },
+      });
+    }
+
+    return voucher;
+  });
+}
+
+export async function postSalesCreditNote(
+  input: CreditNoteInput,
+  client: PrismaClient = prisma
+) {
+  return client.$transaction(async (tx) => {
+    const orig = await tx.voucher.findUnique({
+      where: { id: input.originalSaleVoucherId },
+      include: {
+        ledgerEntries: true,
+        saleLines: true,
+        soldPhones: true,
+        emiRecord: true,
+      },
+    });
+    if (!orig || orig.voucherType !== "SALES") {
+      throw new Error("Original SALES voucher not found.");
+    }
+
+    let lines: LedgerLineInput[];
+    if (input.refundMode === "REVERSAL_SPLIT") {
+      // Exact mirror reversal of all original debit/credit legs
+      lines = orig.ledgerEntries.map((le) => ({
+        accountId: le.accountId,
+        partyId: le.partyId,
+        debitPaise: le.creditPaise,
+        creditPaise: le.debitPaise,
+      }));
+    } else {
+      // Reverse all credit legs (Sales + Output GST) as debits, and credit Cash/Bank or Customer
+      const creditLegs = orig.ledgerEntries.filter((le) => le.creditPaise > 0n);
+      const debitReversals: LedgerLineInput[] = creditLegs.map((le) => ({
+        accountId: le.accountId,
+        partyId: le.partyId,
+        debitPaise: le.creditPaise,
+        creditPaise: 0n,
+      }));
+      if (input.refundMode === "CASH_BANK") {
+        if (!input.cashBankAccountId) {
+          throw new Error("cashBankAccountId is required for cash/bank refund.");
+        }
+        lines = [
+          ...debitReversals,
+          {
+            accountId: input.cashBankAccountId,
+            debitPaise: 0n,
+            creditPaise: orig.totalPaise,
+          },
+        ];
+      } else {
+        if (!orig.partyId) {
+          throw new Error("Original sale has no party for customer credit.");
+        }
+        const party = await tx.party.findUniqueOrThrow({ where: { id: orig.partyId } });
+        lines = [
+          ...debitReversals,
+          {
+            accountId: party.accountId,
+            partyId: party.id,
+            debitPaise: 0n,
+            creditPaise: orig.totalPaise,
+          },
+        ];
+      }
+    }
+
+    const cn = await postVoucher(
+      {
+        voucherType: "CREDIT_NOTE",
+        voucherDate: input.voucherDate,
+        partyId: orig.partyId,
+        referenceNo: orig.voucherNumber,
+        narration:
+          input.narration ?? `Sales return against ${orig.voucherNumber}`,
+        lines,
+      },
+      tx
+    );
+
+    // Restore sold IMEIs -> RETURNED_BY_CUSTOMER
+    for (const unit of orig.soldPhones) {
+      await tx.phoneUnit.update({
+        where: { id: unit.id },
+        data: { status: "RETURNED_BY_CUSTOMER" },
+      });
+      await tx.stockMovement.create({
+        data: {
+          voucherId: cn.id,
+          itemMasterId: unit.itemMasterId,
+          phoneUnitId: unit.id,
+          itemType: unit.itemType,
+          qtyDelta: 1,
+          unitCostPaise: unit.purchaseCostPaise + unit.refurbCostPaise,
+          totalCostPaise: unit.purchaseCostPaise + unit.refurbCostPaise,
+        },
+      });
+    }
+
+    // Restore accessory quantities
+    for (const sl of orig.saleLines) {
+      if (sl.itemType === "ACCESSORY") {
+        await tx.itemMaster.update({
+          where: { id: sl.itemMasterId },
+          data: { stockQty: { increment: sl.quantity } },
+        });
+        await tx.stockMovement.create({
+          data: {
+            voucherId: cn.id,
+            itemMasterId: sl.itemMasterId,
+            itemType: "ACCESSORY",
+            qtyDelta: sl.quantity,
+            unitCostPaise: sl.costPaise / BigInt(sl.quantity),
+            totalCostPaise: sl.costPaise,
+          },
+        });
+      }
+    }
+
+    // If EMI record existed and was reversed in full, mark settled
+    if (orig.emiRecord && input.refundMode === "REVERSAL_SPLIT") {
+      await tx.emiRecord.update({
+        where: { id: orig.emiRecord.id },
+        data: {
+          isSettled: true,
+          settlementVoucherId: cn.id,
+          settledAt: input.voucherDate,
+        },
+      });
+    }
+
+    return cn;
+  });
+}
+
+export async function settleEmiReceivable(
+  input: EmiSettlementInput,
+  client: PrismaClient = prisma
+) {
+  return client.$transaction(async (tx) => {
+    const emi = await tx.emiRecord.findUnique({
+      where: { id: input.emiRecordId },
+      include: { financeCompany: true, saleVoucher: true },
+    });
+    if (!emi) throw new Error("EMI record not found.");
+    if (emi.isSettled) throw new Error("EMI record is already settled.");
+    if (input.receivedPaise <= 0n || input.receivedPaise > emi.principalPaise) {
+      throw new Error(
+        `Received amount must be between 0 and ${emi.principalPaise} paise.`
+      );
+    }
+
+    const chargesPaise = emi.principalPaise - input.receivedPaise;
+    const financeRecvAcc = await getAccountByCode(tx, "1102");
+    const emiChargesAcc = await getAccountByCode(tx, "5101");
+
+    const lines: LedgerLineInput[] = [
+      {
+        accountId: input.bankAccountId,
+        debitPaise: input.receivedPaise,
+        creditPaise: 0n,
+      },
+      ...(chargesPaise > 0n
+        ? [
+            {
+              accountId: emiChargesAcc.id,
+              debitPaise: chargesPaise,
+              creditPaise: 0n,
+            },
+          ]
+        : []),
+      {
+        accountId: financeRecvAcc.id,
+        partyId: emi.financeCompanyId,
+        debitPaise: 0n,
+        creditPaise: emi.principalPaise,
+      },
+    ];
+
+    const voucher = await postVoucher(
+      {
+        voucherType: "RECEIPT",
+        voucherDate: input.voucherDate,
+        partyId: emi.financeCompanyId,
+        referenceNo: input.referenceNo ?? emi.saleVoucher.voucherNumber,
+        narration:
+          input.narration ??
+          `EMI settlement from ${emi.financeCompany.name} against ${emi.saleVoucher.voucherNumber}`,
+        lines,
+        allocations: [
+          {
+            targetVoucherId: emi.saleVoucherId,
+            partyId: emi.financeCompanyId,
+            allocationType: "AGAINST_BILL",
+            amountPaise: emi.principalPaise,
+          },
+        ],
+      },
+      tx
+    );
+
+    await tx.emiRecord.update({
+      where: { id: emi.id },
+      data: {
+        isSettled: true,
+        settlementVoucherId: voucher.id,
+        receivedPaise: input.receivedPaise,
+        chargesPaise,
+        settledAt: input.voucherDate,
+      },
+    });
+
+    return voucher;
+  });
+}
