@@ -28,7 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { CameraImeiScanner } from "@/components/CameraImeiScanner";
-import { PhoneCatalogQuickPick } from "@/components/PhoneCatalogQuickPick";
+import { PhoneCatalogIconPicker } from "@/components/PhoneCatalogQuickPick";
 import { formatEnumLabel } from "@/lib/utils";
 
 type ItemTypeKey = "NEW_PHONE" | "USED_PHONE" | "ACCESSORY" | "SERVICE";
@@ -443,44 +443,39 @@ export default function ItemsPage() {
             </TabsList>
           </Tabs>
 
-          {(activeType === "NEW_PHONE" || activeType === "USED_PHONE") && (
-            <PhoneCatalogQuickPick
-              mode="fill"
-              defaultItemType={activeType}
-              existingItems={items}
-              onSelectVariant={(v) => {
-                setName(activeType === "USED_PHONE" ? `${v.name} (Used)` : v.name);
-                setBrand(v.brand);
-                setModel(v.modelCode || v.model);
-                setError(null);
-                setSuccess(null);
-              }}
-              onItemCreated={async (created, wasExisting) => {
-                setError(null);
-                setName("");
-                setBrand("");
-                setModel("");
-                await loadItems();
-                setSuccess(
-                  wasExisting
-                    ? `${created.name} is already in your shop items.`
-                    : `Added ${created.name} from catalog.`
-                );
-              }}
-            />
-          )}
-
           <form onSubmit={handleCreate} className="space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
               <div className={cfg.showBrand ? "md:col-span-5" : "md:col-span-8"}>
                 <Label htmlFor="name">{cfg.nameLabel}</Label>
-                <Input
-                  id="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={cfg.namePlaceholder}
-                  required
-                />
+                {activeType === "NEW_PHONE" || activeType === "USED_PHONE" ? (
+                  <div className="relative">
+                    <Input
+                      id="name"
+                      className="pr-9"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder={cfg.namePlaceholder}
+                      required
+                    />
+                    <PhoneCatalogIconPicker
+                      itemType={activeType}
+                      existingItems={items}
+                      onSelect={(variant, formattedName) => {
+                        setName(formattedName);
+                        setBrand(variant.brand);
+                        setModel(variant.modelCode || variant.model);
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <Input
+                    id="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={cfg.namePlaceholder}
+                    required
+                  />
+                )}
                 {similarItems.length > 0 && (
                   <p className="text-xs text-amber-700 mt-1">
                     Similar already exists:{" "}

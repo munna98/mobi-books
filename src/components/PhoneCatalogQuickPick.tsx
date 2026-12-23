@@ -1,14 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   PHONE_CATALOG_VARIANTS,
   PhoneCatalogVariant,
   findCatalogVariant,
 } from "@/lib/phone-catalog";
-import { BookOpen, Plus, Sparkles } from "lucide-react";
+import { BookOpen, Plus, Search, Sparkles, X } from "lucide-react";
 
 export type PhoneItemType = "NEW_PHONE" | "USED_PHONE";
 
@@ -255,5 +257,236 @@ export function PhoneCatalogQuickPick({
 
       {error && <p className="text-xs text-red-700 font-medium">{error}</p>}
     </div>
+  );
+}
+
+interface PhoneCatalogIconPickerProps {
+  itemType: PhoneItemType;
+  existingItems?: Array<{ id: string; name: string; itemType: string }>;
+  onSelect: (variant: PhoneCatalogVariant, formattedName: string) => void;
+}
+
+/**
+ * Compact catalog icon button meant to sit inside the right edge of a text input.
+ * Clicking it opens a searchable dropdown of PHONE_CATALOG_VARIANTS.
+ */
+export function PhoneCatalogIconPicker({
+  itemType,
+  existingItems = [],
+  onSelect,
+}: PhoneCatalogIconPickerProps) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [brandFilter, setBrandFilter] = useState<string>("ALL");
+  const [coords, setCoords] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+  } | null>(null);
+
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const updatePosition = useCallback(() => {
+    const anchor = buttonRef.current?.parentElement ?? buttonRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const openUpward = spaceBelow < 260 && spaceAbove > spaceBelow;
+
+    setCoords({
+      top: openUpward ? undefined : rect.bottom + 4,
+      bottom: openUpward ? window.innerHeight - rect.top + 4 : undefined,
+      left: rect.left,
+      width: Math.max(rect.width, 280),
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => searchRef.current?.focus());
+
+    function handleClickOutside(e: MouseEvent) {
+      const target = e.target as Node;
+      if (
+        buttonRef.current?.contains(target) ||
+        dropdownRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, updatePosition]);
+
+  const existingSet = useMemo(
+    () =>
+      new Set(
+        existingItems
+          .filter((i) => i.itemType === itemType)
+          .map((i) => i.name.trim().toLowerCase())
+      ),
+    [existingItems, itemType]
+  );
+
+  const brands = useMemo(() => {
+    const seen = new Set<string>();
+    for (const v of PHONE_CATALOG_VARIANTS) seen.add(v.brand);
+    return Array.from(seen);
+  }, []);
+
+  const filtered = useMemo(() => {
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return PHONE_CATALOG_VARIANTS.filter((v) => {
+      if (brandFilter !== "ALL" && v.brand !== brandFilter) return false;
+      if (tokens.length === 0) return true;
+      const hay = v.keywords.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    });
+  }, [query, brandFilter]);
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        title="Pick from Phone Catalog"
+        aria-label="Pick from Phone Catalog"
+        aria-expanded={open}
+        onClick={() => {
+          if (!open) updatePosition();
+          setOpen((v) => !v);
+        }}
+        className={`absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 transition-colors ${
+          open
+            ? "bg-indigo-100 text-indigo-700"
+            : "text-slate-400 hover:bg-slate-100 hover:text-indigo-600"
+        }`}
+      >
+        <BookOpen className="w-4 h-4" />
+      </button>
+
+      {open &&
+        coords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            style={{
+              position: "fixed",
+              top: coords.top,
+              bottom: coords.bottom,
+              left: coords.left,
+              width: coords.width,
+              zIndex: 9999,
+            }}
+            className="rounded-md border border-slate-200 bg-white shadow-lg"
+          >
+            <div className="flex items-center gap-1.5 border-b border-slate-100 px-2.5 py-2">
+              <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <Input
+                ref={searchRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search phone catalog (e.g. iPhone 18, S26, Redmi Note 15)..."
+                className="h-7 border-0 px-0 text-sm shadow-none focus-visible:ring-0"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  className="rounded p-0.5 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-100 px-2.5 py-1.5">
+              <button
+                type="button"
+                onClick={() => setBrandFilter("ALL")}
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  brandFilter === "ALL"
+                    ? "bg-indigo-600 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                All
+              </button>
+              {brands.map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setBrandFilter((prev) => (prev === b ? "ALL" : b))}
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    brandFilter === b
+                      ? "bg-indigo-600 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {b}
+                </button>
+              ))}
+            </div>
+            <div className="max-h-60 overflow-y-auto py-1">
+              {filtered.length === 0 ? (
+                <p className="px-3 py-2 text-xs text-slate-500">
+                  No matching models in catalog.
+                </p>
+              ) : (
+                filtered.map((v) => {
+                  const formatted =
+                    itemType === "USED_PHONE" ? `${v.name} (Used)` : v.name;
+                  const inShop =
+                    existingSet.has(formatted.toLowerCase()) ||
+                    existingSet.has(v.name.toLowerCase());
+                  return (
+                    <button
+                      key={v.key}
+                      type="button"
+                      onClick={() => {
+                        onSelect(v, formatted);
+                        setOpen(false);
+                        setQuery("");
+                      }}
+                      className="flex w-full items-center justify-between px-3 py-1.5 text-left text-sm hover:bg-indigo-50"
+                    >
+                      <span className="truncate font-medium text-slate-800">
+                        {v.name}
+                      </span>
+                      <span className="ml-2 flex items-center gap-1.5 shrink-0 text-xs">
+                        {inShop && (
+                          <span className="text-emerald-700 font-medium">
+                            ✓ In Shop
+                          </span>
+                        )}
+                        <span className="text-slate-400">{v.brand}</span>
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
   );
 }
