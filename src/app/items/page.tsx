@@ -142,13 +142,13 @@ export default function ItemsPage() {
   const [filterType, setFilterType] = useState<"ALL" | ItemTypeKey>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const [activeType, setActiveType] = useState<ItemTypeKey>("NEW_PHONE");
+  const [activeType, setActiveType] = useState<ItemTypeKey | null>(null);
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
   const [model, setModel] = useState("");
   const [sku, setSku] = useState("");
   const [barcode, setBarcode] = useState("");
-  const [hsnSacCode, setHsnSacCode] = useState(TYPE_CONFIG.NEW_PHONE.defaultCode);
+  const [hsnSacCode, setHsnSacCode] = useState("");
   const [taxSlabId, setTaxSlabId] = useState("");
   const [defaultSaleRupees, setDefaultSaleRupees] = useState("");
   const [alsoCreateUsed, setAlsoCreateUsed] = useState(false);
@@ -173,7 +173,7 @@ export default function ItemsPage() {
   const [cloningId, setCloningId] = useState<string | null>(null);
   const [cloneSaving, setCloneSaving] = useState(false);
 
-  const cfg = TYPE_CONFIG[activeType];
+  const cfg = activeType ? TYPE_CONFIG[activeType] : null;
 
   function pickDefaultSlabId(list: TaxSlabOption[], itemType: ItemTypeKey): string {
     if (itemType === "USED_PHONE") {
@@ -203,7 +203,9 @@ export default function ItemsPage() {
     if (res.ok) {
       const list: TaxSlabOption[] = data.slabs ?? [];
       setSlabs(list);
-      setTaxSlabId((prev) => prev || pickDefaultSlabId(list, activeType));
+      setTaxSlabId((prev) =>
+        prev || (activeType ? pickDefaultSlabId(list, activeType) : "")
+      );
     } else {
       setError(data.error || "Failed to load tax slabs. Restart the dev server if schema was recently updated.");
     }
@@ -271,6 +273,7 @@ export default function ItemsPage() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
+    if (!activeType || !cfg) return;
     setError(null);
     setSuccess(null);
     setSaving(true);
@@ -484,6 +487,12 @@ export default function ItemsPage() {
             })}
           </div>
 
+          {!activeType || !cfg ? (
+            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center text-sm text-slate-600">
+              Select an item type above to continue.
+              {error && <p className="mt-2 text-red-600">{error}</p>}
+            </div>
+          ) : (
           <form onSubmit={handleCreate} className="space-y-5">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-start md:gap-3">
               <div className={cfg.showBrand ? "space-y-1.5 md:col-span-5" : "space-y-1.5 md:col-span-8"}>
@@ -640,6 +649,7 @@ export default function ItemsPage() {
               {success && <span className="text-sm text-emerald-700">{success}</span>}
             </div>
           </form>
+          )}
         </CardContent>
       </Card>
 
