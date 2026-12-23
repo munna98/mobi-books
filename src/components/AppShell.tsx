@@ -196,24 +196,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               : "Sign in to access your shop"}
           </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <Link
-            href="/login"
-            onClick={() => setMobileOpen(false)}
-            className="text-sidebar-primary hover:underline flex items-center gap-1 font-medium py-1 px-2 rounded-lg active:scale-95 transition-transform"
-          >
-            <LogIn className="w-3.5 h-3.5" />
-            {user ? "Switch" : "Login"}
-          </Link>
-          {user && (
+        <div className="shrink-0">
+          {user ? (
             <button
               type="button"
               onClick={handleLogout}
-              title="Sign Out"
-              className="text-muted-foreground hover:text-destructive p-1 rounded-lg"
+              className="text-muted-foreground hover:text-destructive flex items-center gap-1 font-medium py-1 px-2 rounded-lg active:scale-95 transition-transform"
             >
               <LogOut className="w-3.5 h-3.5" />
+              Sign Out
             </button>
+          ) : (
+            <Link
+              href="/login"
+              onClick={() => setMobileOpen(false)}
+              className="text-sidebar-primary hover:underline flex items-center gap-1 font-medium py-1 px-2 rounded-lg active:scale-95 transition-transform"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              Login
+            </Link>
           )}
         </div>
       </div>
