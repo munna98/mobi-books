@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VoucherNav } from "@/components/VoucherNav";
 import { Button } from "@/components/ui/button";
@@ -86,6 +86,9 @@ export interface NewSaleInitialData {
 
 export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialData }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const editParam = searchParams.get("edit");
+  const wasEditingRef = useRef(false);
   const [editingVoucherNumber, setEditingVoucherNumber] = useState<string | null>(null);
   const [voucherDate, setVoucherDate] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
@@ -162,15 +165,43 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
     setCashBankAccounts(cb);
   }
 
+  function resetToNewSale(availableItems: Item[] = items) {
+    setEditingVoucherNumber(null);
+    setVoucherDate(new Date().toISOString().slice(0, 10));
+    setCategoryFilter("ALL");
+    setImeiQuery("");
+    setCustomerId("");
+    setLines([{ itemMasterId: "", imei: "", quantity: "1", unitPriceRupees: "" }]);
+    setPaymentMethod("CASH");
+    setCashRupees("");
+    setCreditRupees("");
+    setHasExchange(false);
+    const firstUsed = availableItems.find((i) => i.itemType === "USED_PHONE");
+    setExItemMasterId(firstUsed?.id ?? "");
+    setExImei("");
+    setExColor("");
+    setExValuationRupees("");
+    setHasEmi(false);
+    setEmiFinanceCoId("");
+    setEmiRupees("");
+    setError(null);
+    setSuccessMsg(null);
+  }
+
   useEffect(() => {
-    const editParam = new URLSearchParams(window.location.search).get("edit");
+    const wasEditing = wasEditingRef.current;
+    wasEditingRef.current = Boolean(editParam);
 
     async function init() {
       if (!editParam) {
-        setVoucherDate(new Date().toISOString().slice(0, 10));
+        if (wasEditing) {
+          resetToNewSale();
+        } else {
+          setVoucherDate(new Date().toISOString().slice(0, 10));
+        }
       }
       let cbAccounts = initialData?.cashBankAccounts ?? [];
-      if (!initialData) {
+      if (!initialData && items.length === 0) {
         await loadAll();
       }
       if (!editParam) return;
@@ -303,7 +334,7 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
 
     init();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [editParam]);
 
   const itemById = new Map(items.map((i) => [i.id, i]));
   const selectedLineItems = lines
@@ -460,11 +491,19 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
             {editingVoucherNumber ? `Edit Sale ${editingVoucherNumber}` : "Sale"}
           </h1>
           {editingVoucherNumber && (
-            <Link href={`/vouchers/${encodeURIComponent(editingVoucherNumber)}`}>
-              <Button type="button" variant="outline" size="sm">
-                Cancel Edit
-              </Button>
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link href="/sales/new">
+                <Button type="button" variant="secondary" size="sm">
+                  <Plus className="w-3.5 h-3.5 mr-1" />
+                  New Sale
+                </Button>
+              </Link>
+              <Link href={`/vouchers/${encodeURIComponent(editingVoucherNumber)}`}>
+                <Button type="button" variant="outline" size="sm">
+                  Cancel Edit
+                </Button>
+              </Link>
+            </div>
           )}
         </div>
         <div className="flex items-center gap-2">

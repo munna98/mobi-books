@@ -156,6 +156,9 @@ export function VoucherNav({
 
   const effectiveLatest =
     hideLatestShortcut || !voucherType ? null : lastPostedNumber || latestNumber;
+  const currentItem = voucherType
+    ? VOUCHER_NAV_ITEMS.find((item) => item.type === voucherType) ?? null
+    : null;
   const visibleItems = VOUCHER_NAV_ITEMS.filter(
     (item) => !item.roles || !role || item.roles.includes(role)
   );
@@ -167,42 +170,74 @@ export function VoucherNav({
         aria-label="Voucher navigation"
         className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0"
       >
-        {visibleItems.map((item) => {
-          const Icon = item.icon;
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-          return (
+        {currentItem ? (
+          <>
+            {(() => {
+              const Icon = currentItem.icon;
+              const active =
+                pathname === currentItem.href ||
+                pathname.startsWith(`${currentItem.href}/`);
+              return (
+                <Link
+                  href={currentItem.href}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{currentItem.label}</span>
+                </Link>
+              );
+            })()}
+
+            <span className="mx-1 h-4 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+
             <Link
-              key={item.href}
-              href={item.href}
+              href={`/vouchers?type=${encodeURIComponent(currentItem.type)}`}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            >
+              <ListFilter className="h-3.5 w-3.5" />
+              <span>All {currentItem.label}</span>
+            </Link>
+          </>
+        ) : (
+          <>
+            {visibleItems.map((item) => {
+              const Icon = item.icon;
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+
+            <span className="mx-1 h-4 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+
+            <Link
+              href="/vouchers"
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                active
+                isAllVouchersActive
                   ? "bg-slate-900 text-white shadow-xs"
                   : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{item.label}</span>
+              <ListFilter className="h-3.5 w-3.5" />
+              <span>All Vouchers</span>
             </Link>
-          );
-        })}
-
-        <span className="mx-1 h-4 w-px shrink-0 bg-slate-200" aria-hidden="true" />
-
-        <Link
-          href={
-            voucherType && !isAllVouchersActive
-              ? `/vouchers?type=${encodeURIComponent(voucherType)}`
-              : "/vouchers"
-          }
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-            isAllVouchersActive
-              ? "bg-slate-900 text-white shadow-xs"
-              : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-          }`}
-        >
-          <ListFilter className="h-3.5 w-3.5" />
-          <span>All Vouchers</span>
-        </Link>
+          </>
+        )}
       </nav>
 
       {!hideLatestShortcut && effectiveLatest && (
