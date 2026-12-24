@@ -170,19 +170,25 @@ export async function getCachedTaxSlabs(tenantId: string, includeInactive = fals
   });
 
   if (slabs.length === 0) {
-    await seedTenantTaxSlabs(prisma, tenantId);
-    slabs = await prisma.taxSlab.findMany({
-      where: {
-        tenantId,
-        ...(includeInactive ? {} : { isActive: true }),
-      },
-      include: {
-        _count: {
-          select: { items: { where: { isActive: true } } },
-        },
-      },
-      orderBy: [{ scheme: "asc" }, { rateBps: "desc" }, { name: "asc" }],
+    const tenantExists = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { id: true },
     });
+    if (tenantExists) {
+      await seedTenantTaxSlabs(prisma, tenantId);
+      slabs = await prisma.taxSlab.findMany({
+        where: {
+          tenantId,
+          ...(includeInactive ? {} : { isActive: true }),
+        },
+        include: {
+          _count: {
+            select: { items: { where: { isActive: true } } },
+          },
+        },
+        orderBy: [{ scheme: "asc" }, { rateBps: "desc" }, { name: "asc" }],
+      });
+    }
   }
 
   return serializeBigInts(slabs);
