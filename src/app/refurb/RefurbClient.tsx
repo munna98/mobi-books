@@ -323,7 +323,7 @@ export function RefurbClient({
                   <TableCell className="font-mono text-xs">{e.voucher.voucherNumber}</TableCell>
                   <TableCell>
                     <div className="font-medium">{e.phoneUnit.itemMaster.name}</div>
-                    <div className="font-mono text-xs text-slate-500">{e.phoneUnit.imei}</div>
+                    <div className="font-mono text-xs text-muted-foreground">{e.phoneUnit.imei}</div>
                   </TableCell>
                   <TableCell>{e.description}</TableCell>
                   <TableCell className="text-right font-semibold">{fmt(e.costPaise)}</TableCell>

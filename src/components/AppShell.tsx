@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatEnumLabel } from "@/lib/utils";
 import { PwaInstallBanner, usePwaInstall } from "@/components/PwaRegistrar";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   BookOpen,
   FileSpreadsheet,
@@ -418,6 +419,7 @@ export function AppShell({
           )}
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <ThemeToggle className="w-10 h-10 bg-sidebar-accent/70 hover:bg-sidebar-accent text-sidebar-accent-foreground border border-sidebar-border/70" />
             <Link
               href="/guide"
               onClick={() => setMobileOpen(false)}
@@ -572,6 +574,7 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <ThemeToggle className="w-8 h-8 rounded-lg text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" />
             <Link
               href="/guide"
               onClick={() => setOpenMenu(null)}

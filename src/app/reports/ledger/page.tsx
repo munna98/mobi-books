@@ -207,7 +207,7 @@ export default function LedgerStatementPage() {
               <TableBody>
                 {statement.rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center text-slate-500 py-6">
+                    <TableCell colSpan={7} className="text-center text-muted-foreground py-6">
                       No entries in this period.
                     </TableCell>
                   </TableRow>

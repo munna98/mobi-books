@@ -277,25 +277,25 @@ export function QuickCreateItemModal({
             onClick={() => !saving && setOpen(false)}
           >
             <div
-              className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl ring-1 ring-black/10 space-y-4 max-h-[90vh] overflow-y-auto"
+              className="w-full max-w-lg rounded-xl bg-card text-card-foreground border border-border p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-base font-semibold text-foreground">
                   New Master Product
                 </h2>
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => setOpen(false)}
-                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               {error && (
-                <div className="rounded-md border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+                <div className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
                   {error}
                 </div>
               )}
@@ -318,8 +318,8 @@ export function QuickCreateItemModal({
                           onClick={() => handleTypeChange(typeKey)}
                           className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-2.5 text-xs font-medium transition-colors ${
                             selected
-                              ? "border-slate-900 bg-white text-slate-900 shadow-sm"
-                              : "border-transparent bg-slate-100 text-slate-500 hover:bg-slate-200"
+                              ? "border-primary bg-card text-foreground shadow-sm"
+                              : "border-transparent bg-muted text-muted-foreground hover:bg-muted/80"
                           }`}
                         >
                           <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -331,7 +331,7 @@ export function QuickCreateItemModal({
                 )}
 
                 {!itemType || !meta ? (
-                  <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center text-sm text-slate-600">
+                  <div className="rounded-lg border border-dashed border-border bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">
                     Select a product type above to continue.
                   </div>
                 ) : (
@@ -363,16 +363,16 @@ export function QuickCreateItemModal({
                     )}
                   </div>
                   {matchingExisting && (
-                    <div className="mt-1.5 flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800">
+                    <div className="mt-1.5 flex items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs text-emerald-700 dark:text-emerald-400">
                       <span className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                         Already exists in shop items.
                       </span>
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-7 px-2 text-xs bg-white"
+                        className="h-7 px-2 text-xs bg-background"
                         onClick={handleUseExisting}
                       >
                         Use Existing
@@ -442,7 +442,7 @@ export function QuickCreateItemModal({
                     <Label className="text-xs">Tax Slab</Label>
                     {slabs.length > 0 ? (
                       <select
-                        className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                        className="w-full h-9 rounded-md border border-input bg-background text-foreground px-2 text-xs"
                         value={taxSlabId}
                         onChange={(e) => setTaxSlabId(e.target.value)}
                       >
@@ -454,7 +454,7 @@ export function QuickCreateItemModal({
                       </select>
                     ) : (
                       <select
-                        className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                        className="w-full h-9 rounded-md border border-input bg-background text-foreground px-2 text-xs"
                         value={gstRatePercent}
                         onChange={(e) => setGstRatePercent(e.target.value)}
                       >

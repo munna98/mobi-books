@@ -317,7 +317,7 @@ export function AccountsClient({
                         acc.accountType
                       )}
                     </TableCell>
-                    <TableCell className="text-xs text-slate-600">
+                    <TableCell className="text-xs text-muted-foreground">
                       {isEditing ? (
                         <SearchableSelect
                           className="h-8 md:h-8 text-xs min-w-[150px]"
@@ -341,7 +341,7 @@ export function AccountsClient({
                     </TableCell>
                     <TableCell className="text-right">
                       {isLocked ? (
-                        <span className="text-xs text-slate-400">Locked</span>
+                        <span className="text-xs text-muted-foreground">Locked</span>
                       ) : isEditing ? (
                         <div className="inline-flex gap-1">
                           <Button
@@ -361,7 +361,7 @@ export function AccountsClient({
                             onClick={() => setEditingId(null)}
                             title="Cancel"
                           >
-                            <X className="w-4 h-4 text-slate-500" />
+                            <X className="w-4 h-4 text-muted-foreground" />
                           </Button>
                         </div>
                       ) : deletingId === acc.id ? (
@@ -387,7 +387,7 @@ export function AccountsClient({
                             onClick={() => setDeletingId(null)}
                             title="Cancel"
                           >
-                            <X className="w-4 h-4 text-slate-500" />
+                            <X className="w-4 h-4 text-muted-foreground" />
                           </Button>
                         </div>
                       ) : (
@@ -399,7 +399,7 @@ export function AccountsClient({
                             onClick={() => startEdit(acc)}
                             title="Edit account"
                           >
-                            <Pencil className="w-4 h-4 text-slate-500" />
+                            <Pencil className="w-4 h-4 text-muted-foreground" />
                           </Button>
                           <Button
                             type="button"

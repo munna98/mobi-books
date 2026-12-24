@@ -463,7 +463,7 @@ export default function VoucherDetailPage() {
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Prev</span>
                 {prevTarget && (
-                  <span className="hidden md:inline font-mono text-[11px] text-slate-500">
+                  <span className="hidden md:inline font-mono text-[11px] text-muted-foreground">
                     ({prevTarget.voucherNumber})
                   </span>
                 )}
@@ -486,7 +486,7 @@ export default function VoucherDetailPage() {
                 }
               >
                 {nextTarget && (
-                  <span className="hidden md:inline font-mono text-[11px] text-slate-500">
+                  <span className="hidden md:inline font-mono text-[11px] text-muted-foreground">
                     ({nextTarget.voucherNumber})
                   </span>
                 )}
@@ -511,12 +511,12 @@ export default function VoucherDetailPage() {
       </div>
 
       {error && (
-        <div className="p-3 rounded-md bg-red-50 border border-red-200 text-sm text-red-700">
+        <div className="p-3 rounded-md bg-destructive/10 border border-destructive/30 text-sm text-destructive">
           {error}
         </div>
       )}
       {successMsg && (
-        <div className="p-3 rounded-md bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 flex items-center gap-2">
+        <div className="p-3 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-sm text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           {successMsg}
         </div>
@@ -558,7 +558,7 @@ export default function VoucherDetailPage() {
       ) : !voucher ? (
         <Card>
           <CardContent className="py-10 text-center space-y-3">
-            <div className="text-sm text-slate-600">
+            <div className="text-sm text-muted-foreground">
               No voucher found matching{" "}
               <span className="font-mono font-semibold">
                 {decodeURIComponent(voucherKey)}
@@ -581,17 +581,17 @@ export default function VoucherDetailPage() {
                   {formatEnumLabel(voucher.voucherType)}
                 </Badge>
                 {isPostedForTax ? (
-                  <Badge className="bg-emerald-100 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 gap-1">
+                  <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 gap-1">
                     <Lock className="w-3 h-3" />
                     Posted for Tax ({voucher.taxPostedAt?.slice(0, 10)})
                   </Badge>
                 ) : (
-                  <Badge className="bg-amber-100 text-amber-800 border border-amber-200 hover:bg-amber-100 gap-1">
+                  <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 gap-1">
                     <Pencil className="w-3 h-3" />
                     Not Posted (Editable)
                   </Badge>
                 )}
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-muted-foreground">
                   FY {voucher.financialYear}
                 </span>
               </div>
@@ -800,17 +800,17 @@ export default function VoucherDetailPage() {
 
                   {voucher.purchasedPhones.length > 0 && (
                     <div className="space-y-2 border-t pt-3">
-                      <div className="text-xs font-semibold text-slate-700">
+                      <div className="text-xs font-semibold text-foreground/85">
                         Purchased Phone Units (Color &amp; Condition Notes)
                       </div>
                       {voucher.purchasedPhones.map((p) => (
                         <div
                           key={p.id}
-                          className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center bg-slate-50 p-2 rounded-md border"
+                          className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center bg-muted/50 p-2 rounded-md border"
                         >
                           <div className="text-xs">
                             <div className="font-medium">{p.itemMaster.name}</div>
-                            <div className="font-mono text-slate-500">{p.imei}</div>
+                            <div className="font-mono text-muted-foreground">{p.imei}</div>
                           </div>
                           <div>
                             <Label className="text-xs">Color</Label>
@@ -876,18 +876,18 @@ export default function VoucherDetailPage() {
               ) : (
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                   <div>
-                    <div className="text-xs text-slate-500">Date</div>
+                    <div className="text-xs text-muted-foreground">Date</div>
                     <div className="font-medium">
                       {voucher.voucherDate.slice(0, 10)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-slate-500">Party</div>
+                    <div className="text-xs text-muted-foreground">Party</div>
                     <div className="font-medium">
                       {voucher.party ? (
                         <>
                           {voucher.party.name}{" "}
-                          <span className="text-xs text-slate-500">
+                          <span className="text-xs text-muted-foreground">
                             (State {voucher.party.stateCode})
                           </span>
                         </>
@@ -897,21 +897,21 @@ export default function VoucherDetailPage() {
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-slate-500">Reference No.</div>
+                    <div className="text-xs text-muted-foreground">Reference No.</div>
                     <div className="font-medium">
                       {voucher.referenceNo || "—"}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-slate-500">Total Amount</div>
+                    <div className="text-xs text-muted-foreground">Total Amount</div>
                     <div className="font-bold text-base tabular-nums">
                       {fmt(voucher.totalPaise)}
                     </div>
                   </div>
                   {voucher.narration && (
                     <div className="col-span-2 md:col-span-4">
-                      <div className="text-xs text-slate-500">Narration</div>
-                      <div className="text-slate-700">{voucher.narration}</div>
+                      <div className="text-xs text-muted-foreground">Narration</div>
+                      <div className="text-foreground/85">{voucher.narration}</div>
                     </div>
                   )}
                 </div>
@@ -950,7 +950,7 @@ export default function VoucherDetailPage() {
                           <TableCell className="font-mono text-xs">
                             {pl.imei || "—"}
                           </TableCell>
-                          <TableCell className="text-slate-600">
+                          <TableCell className="text-muted-foreground">
                             {unit?.color || "—"}
                           </TableCell>
                           <TableCell className="text-right">{pl.quantity}</TableCell>
@@ -999,7 +999,7 @@ export default function VoucherDetailPage() {
                         <TableCell className="font-mono text-xs">
                           {sl.imei || "—"}
                         </TableCell>
-                        <TableCell className="text-slate-600">
+                        <TableCell className="text-muted-foreground">
                           {(sl.imei &&
                             voucher.soldPhones?.find((p) => p.imei === sl.imei)
                               ?.color) ||
@@ -1041,12 +1041,12 @@ export default function VoucherDetailPage() {
                   {voucher.ledgerEntries.map((le) => (
                     <TableRow key={le.id}>
                       <TableCell>
-                        <span className="font-mono text-xs text-slate-500 mr-1.5">
+                        <span className="font-mono text-xs text-muted-foreground mr-1.5">
                           {le.account.code}
                         </span>
                         {le.account.name}
                       </TableCell>
-                      <TableCell className="text-slate-600">
+                      <TableCell className="text-muted-foreground">
                         {le.party?.name ?? "—"}
                       </TableCell>
                       <TableCell className="text-right">

@@ -165,7 +165,7 @@ export function VoucherNav({
   const isAllVouchersActive = pathname === "/vouchers";
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white/90 px-2.5 py-2 shadow-xs">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card/90 px-2.5 py-2 shadow-xs">
       <nav
         aria-label="Voucher navigation"
         className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0"
@@ -179,8 +179,8 @@ export function VoucherNav({
               href={item.href}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 active
-                  ? "bg-slate-900 text-white shadow-xs"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -189,7 +189,7 @@ export function VoucherNav({
           );
         })}
 
-        <span className="mx-1 h-4 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+        <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
 
         <Link
           href={
@@ -199,8 +199,8 @@ export function VoucherNav({
           }
           className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
             isAllVouchersActive
-              ? "bg-slate-900 text-white shadow-xs"
-              : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              ? "bg-primary text-primary-foreground shadow-xs"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground"
           }`}
         >
           <ListFilter className="h-3.5 w-3.5" />
@@ -211,15 +211,15 @@ export function VoucherNav({
       {!hideLatestShortcut && effectiveLatest && (
         <Link
           href={`/vouchers/${encodeURIComponent(effectiveLatest)}`}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-muted/60 px-2.5 py-1.5 text-xs font-medium text-foreground/85 transition-colors hover:border-border hover:bg-muted"
           title="Open latest voucher of this type"
         >
-          <History className="h-3.5 w-3.5 text-slate-500" />
+          <History className="h-3.5 w-3.5 text-muted-foreground" />
           <span>Last:</span>
-          <span className="font-mono font-semibold text-slate-900">
+          <span className="font-mono font-semibold text-foreground">
             {effectiveLatest}
           </span>
-          <ArrowRight className="h-3 w-3 text-slate-400" />
+          <ArrowRight className="h-3 w-3 text-muted-foreground" />
         </Link>
       )}
     </div>

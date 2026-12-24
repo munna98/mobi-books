@@ -197,7 +197,7 @@ export function EmiClient({ initialData }: { initialData?: EmiInitialData }) {
             </div>
 
             {selectedRec && (
-              <div className="text-sm bg-slate-50 border rounded p-3 flex flex-wrap gap-6">
+              <div className="text-sm bg-muted/50 border rounded p-3 flex flex-wrap gap-6">
                 <span>
                   Principal Due: <strong>₹{principalRupees.toFixed(2)}</strong>
                 </span>

@@ -99,7 +99,7 @@ export default function VouchersLookupPage() {
             <CardTitle className="text-base">Recent Vouchers ({vouchers.length})</CardTitle>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <Input
                   className="h-9 pl-8 w-56"
                   value={query}
@@ -176,7 +176,7 @@ export default function VouchersLookupPage() {
                 ))
               ) : vouchers.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-6 text-slate-500">
+                  <TableCell colSpan={7} className="text-center py-6 text-muted-foreground">
                     No matching vouchers found.
                   </TableCell>
                 </TableRow>
@@ -198,11 +198,11 @@ export default function VouchersLookupPage() {
                     <TableCell>{v.party?.name ?? "—"}</TableCell>
                     <TableCell>
                       {v.taxPostedAt ? (
-                        <Badge className="bg-emerald-100 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 gap-1">
+                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 gap-1">
                           <Lock className="w-3 h-3" /> Posted for Tax
                         </Badge>
                       ) : (
-                        <Badge className="bg-amber-100 text-amber-800 border border-amber-200 hover:bg-amber-100 gap-1">
+                        <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 gap-1">
                           <Pencil className="w-3 h-3" /> Editable
                         </Badge>
                       )}

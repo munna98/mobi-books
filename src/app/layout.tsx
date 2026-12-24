@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { AppShellServer } from "@/components/AppShellServer";
+import { ThemeProvider } from "@/components/ThemeProvider";
 import { Toaster } from "@/components/ui/toaster";
 
 const inter = Inter({
@@ -34,24 +35,46 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f172a",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f4fb" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
 };
 
+const THEME_INIT_SCRIPT = `(() => {
+  try {
+    const stored = localStorage.getItem("mobibooks-theme");
+    const isDark =
+      stored === "dark" ||
+      ((stored === "system" || !stored) &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const root = document.documentElement;
+    root.classList.toggle("dark", isDark);
+    root.style.colorScheme = isDark ? "dark" : "light";
+  } catch {}
+})();`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">
-        <Suspense fallback={<div className="min-h-screen bg-background" />}>
-          <AppShellServer>{children}</AppShellServer>
-        </Suspense>
-        <Toaster />
+        <ThemeProvider>
+          <Suspense fallback={<div className="min-h-screen bg-background" />}>
+            <AppShellServer>{children}</AppShellServer>
+          </Suspense>
+          <Toaster />
+        </ThemeProvider>
       </body>
     </html>
   );

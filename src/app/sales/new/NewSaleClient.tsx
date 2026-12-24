@@ -572,12 +572,12 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 font-medium">
+        <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/30 text-sm text-destructive font-medium">
           {error}
         </div>
       )}
       {successMsg && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 font-semibold flex flex-wrap items-center justify-between gap-2">
+        <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-sm text-emerald-700 dark:text-emerald-400 font-semibold flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-2">
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
             {successMsg}
@@ -594,17 +594,17 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
       )}
 
       {/* Fast IMEI Search / Scan Bar */}
-      <Card className="border-sky-200 bg-sky-50/40">
+      <Card className="border-sky-500/30 bg-sky-500/10">
         <CardContent className="pt-4 space-y-2">
           <Label htmlFor="imeiQuick" className="text-xs font-semibold uppercase text-sky-900">
             Quick Add by IMEI (Scan or type last 4+ digits)
           </Label>
           <div className="flex gap-2 items-start">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-3" />
               <Input
                 id="imeiQuick"
-                className="pl-9 h-10 bg-white"
+                className="pl-9 h-10 bg-background"
                 placeholder="Scan or type IMEI..."
                 value={imeiQuery}
                 onChange={(e) => setImeiQuery(e.target.value)}
@@ -625,15 +625,15 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
                   key={u.id}
                   type="button"
                   onClick={() => handleQuickAddImei(u)}
-                  className="text-left px-3 py-2 rounded-lg bg-white border border-sky-200 hover:border-sky-500 text-xs shadow-sm"
+                  className="text-left px-3 py-2 rounded-lg bg-background border border-sky-500/30 hover:border-sky-500 text-xs shadow-sm"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="font-semibold text-slate-900">{u.itemMaster.name}</div>
-                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                    <div className="font-semibold text-foreground">{u.itemMaster.name}</div>
+                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-foreground/85">
                       {ITEM_TYPE_LABELS[u.itemType] ?? u.itemType}
                     </span>
                   </div>
-                  <div className="font-mono text-slate-500">{u.imei}</div>
+                  <div className="font-mono text-muted-foreground">{u.imei}</div>
                 </button>
               ))}
             </div>
@@ -685,7 +685,7 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
               </div>
             </div>
             {isGstRegistered && invoiceType === "MARGIN_SCHEME" && (
-              <div className="md:col-span-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+              <div className="md:col-span-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5">
                 Used Phone Margin Scheme: GST is computed internally on profit margin only. No
                 separate tax line prints on the customer bill. (Wording to be confirmed by CA.)
               </div>
@@ -705,8 +705,8 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
                     onClick={() => setCategoryFilter(cat.id)}
                     className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
                       categoryFilter === cat.id
-                        ? "bg-slate-900 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80"
                     }`}
                   >
                     {cat.label}
@@ -745,7 +745,7 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
               return (
                 <div
                   key={idx}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end border p-3 rounded-xl bg-slate-50"
+                  className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end border p-3 rounded-xl bg-muted/50"
                 >
                   <div className="md:col-span-4">
                     <Label className="text-xs">Product</Label>
@@ -881,7 +881,7 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
                         setLines((prev) => prev.filter((_, i) => i !== idx))
                       }
                     >
-                      <Trash2 className="w-4 h-4 text-slate-500" />
+                      <Trash2 className="w-4 h-4 text-muted-foreground" />
                     </Button>
                   </div>
                 </div>

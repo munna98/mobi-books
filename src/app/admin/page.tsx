@@ -174,12 +174,12 @@ export default function SuperAdminPage() {
       </div>
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
+        <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-sm text-destructive">
           {error}
         </div>
       )}
       {message && (
-        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-700">
+        <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-sm text-emerald-700 dark:text-emerald-400">
           {message}
         </div>
       )}
@@ -361,7 +361,7 @@ export default function SuperAdminPage() {
                       {t.users.map((u) => (
                         <div
                           key={u.id}
-                          className="text-xs px-2.5 py-1 rounded-md bg-slate-100 border flex items-center gap-1.5"
+                          className="text-xs px-2.5 py-1 rounded-md bg-muted border flex items-center gap-1.5"
                         >
                           <span className="font-mono font-semibold">{u.username}</span>
                           <span className="text-muted-foreground">({u.role})</span>

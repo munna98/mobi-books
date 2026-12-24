@@ -300,7 +300,7 @@ export function ReceiptPaymentForm({ mode }: { mode: "RECEIPT" | "PAYMENT" }) {
             </div>
 
             {targetKind === "PARTY" && pendingBills.length > 0 && (
-              <div className="border rounded-md p-3 bg-slate-50 space-y-2">
+              <div className="border rounded-md p-3 bg-muted/40 space-y-2">
                 <div className="text-sm font-medium">
                   Bill-wise Allocation (Pending Bills)
                 </div>

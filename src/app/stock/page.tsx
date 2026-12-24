@@ -153,14 +153,14 @@ export default function StockPage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600 flex items-center justify-between">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center justify-between">
               <span>New Phones</span>
               <Badge variant="outline">Serialized</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary.newCount} units</div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               In-stock value: {fmt(summary.newValue)}
             </p>
           </CardContent>
@@ -168,14 +168,14 @@ export default function StockPage() {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600 flex items-center justify-between">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center justify-between">
               <span>Used Phones</span>
               <Badge variant="outline">Serialized</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary.usedCount} units</div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               In-stock value (incl. refurb): {fmt(summary.usedValue)}
             </p>
           </CardContent>
@@ -183,14 +183,14 @@ export default function StockPage() {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600 flex items-center justify-between">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center justify-between">
               <span>Accessories (Qty)</span>
               <Badge variant="secondary">Bulk Qty</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary.accQty} pcs</div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               Across {accessories.length} items · Value: {fmt(summary.accValue)}
             </p>
           </CardContent>
@@ -218,7 +218,7 @@ export default function StockPage() {
                   <CardTitle className="text-base">
                     Phone Register ({filteredUnits.length})
                   </CardTitle>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     Every phone unit has a unique IMEI, purchase bill, and unit cost.
                   </p>
                 </div>
@@ -281,7 +281,7 @@ export default function StockPage() {
                 <TableBody>
                   {filteredUnits.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center text-slate-500 py-6">
+                      <TableCell colSpan={7} className="text-center text-muted-foreground py-6">
                         No phones matching filter.
                       </TableCell>
                     </TableRow>
@@ -293,7 +293,7 @@ export default function StockPage() {
                         <TableRow key={u.id}>
                           <TableCell className="font-mono text-xs">{u.imei}</TableCell>
                           <TableCell className="font-medium">{u.itemMaster.name}</TableCell>
-                          <TableCell className="text-slate-600">{u.color || "—"}</TableCell>
+                          <TableCell className="text-muted-foreground">{u.color || "—"}</TableCell>
                           <TableCell>
                             <Badge variant={u.itemType === "NEW_PHONE" ? "info" : "warning"}>
                               {u.itemType === "NEW_PHONE" ? "New" : "Used"}
@@ -343,7 +343,7 @@ export default function StockPage() {
                   <CardTitle className="text-base">
                     Accessory Stock ({filteredAccessories.length})
                   </CardTitle>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     Tracked by quantity (pcs) and weighted average cost.
                   </p>
                 </div>
@@ -379,7 +379,7 @@ export default function StockPage() {
                 <TableBody>
                   {filteredAccessories.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center text-slate-500 py-6">
+                      <TableCell colSpan={7} className="text-center text-muted-foreground py-6">
                         No accessories matching filter.
                       </TableCell>
                     </TableRow>
@@ -389,7 +389,7 @@ export default function StockPage() {
                       return (
                         <TableRow key={a.id}>
                           <TableCell className="font-medium">{a.name}</TableCell>
-                          <TableCell className="text-slate-600">{a.brand || "—"}</TableCell>
+                          <TableCell className="text-muted-foreground">{a.brand || "—"}</TableCell>
                           <TableCell className="text-xs font-mono">
                             {a.sku || "—"} {a.barcode ? `/ ${a.barcode}` : ""}
                           </TableCell>

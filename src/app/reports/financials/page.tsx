@@ -52,14 +52,14 @@ export default function FinancialsReportPage() {
               <CardTitle className="text-base">Profit &amp; Loss</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
-              <div className="font-semibold text-slate-700">Income</div>
+              <div className="font-semibold text-foreground/85">Income</div>
               {data.financials.pnl.incomeRows.map((r) => (
                 <div key={r.code} className="flex justify-between">
                   <span>{r.name}</span>
                   <span className="tabular-nums">{fmtPaise(r.amountPaise)}</span>
                 </div>
               ))}
-              <div className="font-semibold text-slate-700 pt-2">Expenses</div>
+              <div className="font-semibold text-foreground/85 pt-2">Expenses</div>
               {data.financials.pnl.expenseRows.map((r) => (
                 <div key={r.code} className="flex justify-between">
                   <span>{r.name}</span>
@@ -87,7 +87,7 @@ export default function FinancialsReportPage() {
               </Badge>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
-              <div className="font-semibold text-slate-700">Assets</div>
+              <div className="font-semibold text-foreground/85">Assets</div>
               {data.financials.balanceSheet.assetRows.map((r) => (
                 <div key={r.code} className="flex justify-between">
                   <span>{r.name}</span>
@@ -100,7 +100,7 @@ export default function FinancialsReportPage() {
                   {fmtPaise(data.financials.balanceSheet.totalAssetsPaise)}
                 </span>
               </div>
-              <div className="font-semibold text-slate-700 pt-2">Liabilities &amp; Equity</div>
+              <div className="font-semibold text-foreground/85 pt-2">Liabilities &amp; Equity</div>
               {data.financials.balanceSheet.liabilityRows.map((r) => (
                 <div key={r.code} className="flex justify-between">
                   <span>{r.name}</span>

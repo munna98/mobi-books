@@ -255,13 +255,13 @@ export default function JournalPage() {
                             disabled={lines.length <= 2}
                             onClick={() => removeLine(idx)}
                           >
-                            <Trash2 className="w-4 h-4 text-slate-500" />
+                            <Trash2 className="w-4 h-4 text-muted-foreground" />
                           </Button>
                         </TableCell>
                       </TableRow>
                     );
                   })}
-                  <TableRow className="bg-slate-50 font-semibold">
+                  <TableRow className="bg-muted/50 font-semibold">
                     <TableCell colSpan={2} className="text-right">
                       Totals
                     </TableCell>

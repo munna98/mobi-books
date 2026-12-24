@@ -100,7 +100,7 @@ export default function OutstandingReportPage() {
                       <TableRow key={r.voucherId}>
                         <TableCell>
                           <div className="font-medium">{r.partyName}</div>
-                          <div className="font-mono text-xs text-slate-500">{r.voucherNumber}</div>
+                          <div className="font-mono text-xs text-muted-foreground">{r.voucherNumber}</div>
                         </TableCell>
                         <TableCell>
                           <Badge variant="outline">{r.ageBucket}</Badge>
@@ -133,7 +133,7 @@ export default function OutstandingReportPage() {
                       <TableRow key={r.voucherId}>
                         <TableCell>
                           <div className="font-medium">{r.partyName}</div>
-                          <div className="font-mono text-xs text-slate-500">{r.voucherNumber}</div>
+                          <div className="font-mono text-xs text-muted-foreground">{r.voucherNumber}</div>
                         </TableCell>
                         <TableCell>
                           <Badge variant="outline">{r.ageBucket}</Badge>

@@ -48,7 +48,7 @@ export default function GstReportPage() {
       />
 
       {data && !data.gst.isGstRegistered && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
           <strong>Non-GST Shop (Unregistered):</strong> No GSTIN is configured for this tenant.
           Output GST is not charged on sales and Input Tax Credit is not claimed on purchases, so
           GSTR-1 / GSTR-3B filing is not applicable.
@@ -80,7 +80,7 @@ export default function GstReportPage() {
                   {fmtPaise(data.gst.gstr1.b2c.igstPaise)}
                 </div>
               </div>
-              <div className="border border-amber-200 bg-amber-50 rounded p-3">
+              <div className="border border-amber-500/30 bg-amber-500/10 rounded p-3">
                 <div className="font-semibold mb-1">
                   Margin Scheme Sales (Shown Separately — {data.gst.gstr1.marginSchemeSeparate.count}{" "}
                   bills)
@@ -108,7 +108,7 @@ export default function GstReportPage() {
                 <div>Input SGST: {fmtPaise(data.gst.gstr3b.inputItc.sgstPaise)}</div>
                 <div>Input IGST: {fmtPaise(data.gst.gstr3b.inputItc.igstPaise)}</div>
               </div>
-              <div className="border rounded p-3 bg-slate-50 font-semibold">
+              <div className="border rounded p-3 bg-muted/50 font-semibold">
                 <div className="mb-1">Net GST Payable / (Credit)</div>
                 <div>CGST: {fmtPaise(data.gst.gstr3b.netPayable.cgstPaise)}</div>
                 <div>SGST: {fmtPaise(data.gst.gstr3b.netPayable.sgstPaise)}</div>

@@ -85,7 +85,7 @@ export default function ReportsHubPage() {
               <Card className="h-full transition-colors group-hover:border-primary/50">
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between">
-                    <div className="p-2 rounded-lg bg-slate-100 text-slate-700 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+                    <div className="p-2 rounded-lg bg-muted text-foreground/85 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
                       <Icon className="w-4 h-4" />
                     </div>
                     <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />

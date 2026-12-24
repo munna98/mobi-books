@@ -233,8 +233,8 @@ export function TaxSlabsClient({
         <div
           className={`rounded-md border px-4 py-2.5 text-sm ${
             error
-              ? "border-red-200 bg-red-50 text-red-700"
-              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+              ? "border-destructive/30 bg-destructive/10 text-destructive"
+              : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
           }`}
         >
           {error || success}
@@ -329,7 +329,7 @@ export function TaxSlabsClient({
           </CardHeader>
           <CardContent>
             <form onSubmit={handleMigrate} className="space-y-3">
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted-foreground">
                 When a tax policy or scheme changes (for example, moving New Phones from 18% to
                 12%), move all matching products in one click.
               </p>
@@ -425,7 +425,7 @@ export function TaxSlabsClient({
                         <div>
                           <div>{slab.name}</div>
                           {slab.description && (
-                            <div className="text-xs text-slate-500">{slab.description}</div>
+                            <div className="text-xs text-muted-foreground">{slab.description}</div>
                           )}
                         </div>
                       )}
@@ -498,7 +498,7 @@ export function TaxSlabsClient({
                             onClick={() => setEditingId(null)}
                             title="Cancel"
                           >
-                            <X className="w-4 h-4 text-slate-500" />
+                            <X className="w-4 h-4 text-muted-foreground" />
                           </Button>
                         </div>
                       ) : deletingId === slab.id ? (
@@ -524,7 +524,7 @@ export function TaxSlabsClient({
                             onClick={() => setDeletingId(null)}
                             title="Cancel"
                           >
-                            <X className="w-4 h-4 text-slate-500" />
+                            <X className="w-4 h-4 text-muted-foreground" />
                           </Button>
                         </div>
                       ) : (
@@ -536,7 +536,7 @@ export function TaxSlabsClient({
                             onClick={() => startEdit(slab)}
                             title="Edit slab rate or scheme"
                           >
-                            <Pencil className="w-4 h-4 text-slate-500" />
+                            <Pencil className="w-4 h-4 text-muted-foreground" />
                           </Button>
                           {!slab.isSystem && (
                             <Button

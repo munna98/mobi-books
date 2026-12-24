@@ -111,7 +111,7 @@ export default function TrialBalancePage() {
               <TableBody>
                 {tb.rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center text-slate-500 py-6">
+                    <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
                       No posted transactions yet.
                     </TableCell>
                   </TableRow>
@@ -120,13 +120,13 @@ export default function TrialBalancePage() {
                     <TableRow key={r.accountId}>
                       <TableCell className="font-mono text-xs">{r.code}</TableCell>
                       <TableCell className="font-medium">{r.name}</TableCell>
-                      <TableCell className="text-xs text-slate-600">{r.accountType}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{r.accountType}</TableCell>
                       <TableCell className="text-right">{fmt(r.closingDebitPaise)}</TableCell>
                       <TableCell className="text-right">{fmt(r.closingCreditPaise)}</TableCell>
                     </TableRow>
                   ))
                 )}
-                <TableRow className="bg-slate-100 font-bold">
+                <TableRow className="bg-muted font-bold">
                   <TableCell colSpan={3} className="text-right">
                     Total
                   </TableCell>

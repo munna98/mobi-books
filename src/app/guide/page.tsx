@@ -560,7 +560,7 @@ export default function UserGuidePage() {
                       ))}
                     </ol>
                     {section.tips && section.tips.length > 0 && (
-                      <div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 space-y-1">
+                      <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-2.5 space-y-1">
                         {section.tips.map((tip, i) => (
                           <div
                             key={i}

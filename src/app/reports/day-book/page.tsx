@@ -137,13 +137,13 @@ export default function DayBookPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {vouchers.length === 0 ? (
-            <div className="text-sm text-slate-500 py-6 text-center">
+            <div className="text-sm text-muted-foreground py-6 text-center">
               No vouchers found in this date range.
             </div>
           ) : (
             vouchers.map((v) => (
               <div key={v.id} className="border rounded-md overflow-hidden">
-                <div className="bg-slate-100 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div className="bg-muted px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div className="flex items-center gap-2">
                     <Link
                       href={`/vouchers/${encodeURIComponent(v.voucherNumber)}`}
@@ -152,7 +152,7 @@ export default function DayBookPage() {
                       {v.voucherNumber}
                     </Link>
                     <Badge variant="outline">{formatEnumLabel(v.voucherType)}</Badge>
-                    <span className="text-slate-600">{v.voucherDate.slice(0, 10)}</span>
+                    <span className="text-muted-foreground">{v.voucherDate.slice(0, 10)}</span>
                     {v.party && <span className="font-medium">• {v.party.name}</span>}
                   </div>
                   <div className="font-semibold">{fmt(v.totalPaise)}</div>
@@ -170,12 +170,12 @@ export default function DayBookPage() {
                     {v.ledgerEntries.map((le) => (
                       <TableRow key={le.id}>
                         <TableCell>
-                          <span className="font-mono text-xs text-slate-500 mr-1.5">
+                          <span className="font-mono text-xs text-muted-foreground mr-1.5">
                             {le.account.code}
                           </span>
                           {le.account.name}
                         </TableCell>
-                        <TableCell className="text-slate-600">
+                        <TableCell className="text-muted-foreground">
                           {le.party?.name ?? "—"}
                         </TableCell>
                         <TableCell className="text-right">{fmt(le.debitPaise)}</TableCell>
@@ -185,7 +185,7 @@ export default function DayBookPage() {
                   </TableBody>
                 </Table>
                 {v.narration && (
-                  <div className="px-4 py-1.5 text-xs text-slate-600 bg-slate-50 border-t">
+                  <div className="px-4 py-1.5 text-xs text-muted-foreground bg-muted/50 border-t">
                     Narration: {v.narration}
                   </div>
                 )}

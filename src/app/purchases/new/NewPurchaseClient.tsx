@@ -652,12 +652,12 @@ export function NewPurchaseClient({
       </div>
 
       {error && (
-        <div className="p-3 rounded-md bg-red-50 border border-red-200 text-sm text-red-700">
+        <div className="p-3 rounded-md bg-destructive/10 border border-destructive/30 text-sm text-destructive">
           {error}
         </div>
       )}
       {successMsg && (
-        <div className="p-3 rounded-md bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 font-medium flex flex-wrap items-center justify-between gap-2">
+        <div className="p-3 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-sm text-emerald-700 dark:text-emerald-400 font-medium flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-2">
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
             {successMsg}
@@ -829,13 +829,13 @@ export function NewPurchaseClient({
                 </div>
 
                 {showBulkSupplier && (
-                  <div className="p-3 border border-sky-200 bg-sky-50/50 rounded-lg space-y-2.5">
+                  <div className="p-3 border border-sky-500/30 bg-sky-500/10 rounded-lg space-y-2.5">
                     <div className="text-xs font-semibold text-sky-900">
                       Paste multiple IMEIs (one per line or comma-separated) for one model &amp; rate
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                       <SearchableSelect
-                        className="h-9 bg-white"
+                        className="h-9 bg-background"
                         value={bulkItemMasterId}
                         onValueChange={setBulkItemMasterId}
                         placeholder="-- Select Phone Model --"
@@ -850,7 +850,7 @@ export function NewPurchaseClient({
                         type="number"
                         step="0.01"
                         min="0.01"
-                        className="h-9 bg-white"
+                        className="h-9 bg-background"
                         placeholder="Unit Price per Phone (₹)"
                         value={bulkUnitPrice}
                         onChange={(e) => setBulkUnitPrice(e.target.value)}
@@ -858,7 +858,7 @@ export function NewPurchaseClient({
                     </div>
                     <Textarea
                       rows={3}
-                      className="bg-white font-mono text-xs"
+                      className="bg-background font-mono text-xs"
                       placeholder={"351111111111111\n351111111111112\n351111111111113"}
                       value={bulkImeisText}
                       onChange={(e) => setBulkImeisText(e.target.value)}
@@ -879,7 +879,7 @@ export function NewPurchaseClient({
                   return (
                     <div
                       key={idx}
-                      className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end border p-2.5 rounded-md bg-slate-50"
+                      className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end border p-2.5 rounded-md bg-muted/50"
                     >
                       <div className="md:col-span-3">
                         <Label className="text-xs">Item</Label>
@@ -1043,14 +1043,14 @@ export function NewPurchaseClient({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t">
-                <div className="text-sm text-slate-700 space-x-4 tabular-nums">
+                <div className="text-sm text-foreground/85 space-x-4 tabular-nums">
                   <span>
                     Base: <strong>₹{supplierTaxable.toFixed(2)}</strong>
                   </span>
                   <span>
                     GST: <strong>₹{supplierGst.toFixed(2)}</strong>
                     {!isGstRegistered && (
-                      <span className="text-xs text-slate-500 ml-1">(Non-GST: no ITC)</span>
+                      <span className="text-xs text-muted-foreground ml-1">(Non-GST: no ITC)</span>
                     )}
                   </span>
                   <span className="text-base text-emerald-700">
@@ -1170,7 +1170,7 @@ export function NewPurchaseClient({
                 {walkInPhones.map((p, idx) => (
                   <div
                     key={idx}
-                    className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end border p-2.5 rounded-md bg-slate-50"
+                    className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end border p-2.5 rounded-md bg-muted/50"
                   >
                     <div className="md:col-span-3">
                       <Label className="text-xs">Used Phone Model</Label>
@@ -1308,7 +1308,7 @@ export function NewPurchaseClient({
                 </Button>
               </div>
 
-              <label className="flex items-start gap-2 text-sm bg-slate-50 p-3 rounded-md border cursor-pointer">
+              <label className="flex items-start gap-2 text-sm bg-muted/50 p-3 rounded-md border cursor-pointer">
                 <input
                   type="checkbox"
                   className="mt-1"

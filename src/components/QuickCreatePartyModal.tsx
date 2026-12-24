@@ -113,25 +113,25 @@ export function QuickCreatePartyModal({
             onClick={() => !saving && setOpen(false)}
           >
             <div
-              className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl ring-1 ring-black/10 space-y-4"
+              className="w-full max-w-md rounded-xl bg-card text-card-foreground border border-border p-5 shadow-xl space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-base font-semibold text-foreground">
                   Add New {entityLabel}
                 </h2>
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => setOpen(false)}
-                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               {error && (
-                <div className="rounded-md border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+                <div className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
                   {error}
                 </div>
               )}

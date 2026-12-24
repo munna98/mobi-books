@@ -284,7 +284,7 @@ export function PartiesClient({
                         <div>
                           <div>{p.name}</div>
                           {p.address && (
-                            <div className="text-xs text-slate-500">{p.address}</div>
+                            <div className="text-xs text-muted-foreground">{p.address}</div>
                           )}
                         </div>
                       )}
@@ -309,7 +309,7 @@ export function PartiesClient({
                         <Badge variant="outline">{formatEnumLabel(p.partyType)}</Badge>
                       )}
                     </TableCell>
-                    <TableCell className="text-sm text-slate-600">{p.account.name}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{p.account.name}</TableCell>
                     <TableCell>
                       {isEditing ? (
                         <Input
@@ -364,7 +364,7 @@ export function PartiesClient({
                             onClick={() => setEditingId(null)}
                             title="Cancel"
                           >
-                            <X className="w-4 h-4 text-slate-500" />
+                            <X className="w-4 h-4 text-muted-foreground" />
                           </Button>
                         </div>
                       ) : deletingId === p.id ? (
@@ -390,7 +390,7 @@ export function PartiesClient({
                             onClick={() => setDeletingId(null)}
                             title="Cancel"
                           >
-                            <X className="w-4 h-4 text-slate-500" />
+                            <X className="w-4 h-4 text-muted-foreground" />
                           </Button>
                         </div>
                       ) : (
@@ -402,7 +402,7 @@ export function PartiesClient({
                             onClick={() => startEdit(p)}
                             title="Edit party"
                           >
-                            <Pencil className="w-4 h-4 text-slate-500" />
+                            <Pencil className="w-4 h-4 text-muted-foreground" />
                           </Button>
                           <Button
                             type="button"

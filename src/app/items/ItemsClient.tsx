@@ -481,7 +481,7 @@ export function ItemsClient({
                   className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border px-2 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
                     selected
                       ? "border-primary bg-background text-foreground shadow-sm"
-                      : "border-transparent bg-slate-100 text-slate-500 hover:bg-slate-200"
+                      : "border-transparent bg-muted text-muted-foreground hover:bg-muted/80"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -492,7 +492,7 @@ export function ItemsClient({
           </div>
 
           {!activeType || !cfg ? (
-            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center text-sm text-slate-600">
+            <div className="rounded-lg border border-dashed border-border bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">
               Select an item type above to continue.
               {error && <p className="mt-2 text-red-600">{error}</p>}
             </div>
@@ -662,7 +662,7 @@ export function ItemsClient({
           <CardTitle className="text-base">Items ({filtered.length})</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-56">
-              <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 className="pl-8 md:h-9"
                 placeholder="Search items..."
@@ -746,7 +746,7 @@ export function ItemsClient({
                         {formatEnumLabel(item.itemType)}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-xs font-mono text-slate-600">
+                    <TableCell className="text-xs font-mono text-muted-foreground">
                       {isEditing ? (
                         <div className="flex gap-1.5">
                           <SearchableSelect
@@ -797,7 +797,7 @@ export function ItemsClient({
                       ) : item.taxSlab ? (
                         <span className="text-xs font-medium">{item.taxSlab.name}</span>
                       ) : (
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-muted-foreground">
                           {(item.gstRateBps / 100).toFixed(2)}%
                         </span>
                       )}
@@ -843,7 +843,7 @@ export function ItemsClient({
                             onClick={() => setEditingId(null)}
                             title="Cancel"
                           >
-                            <X className="w-4 h-4 text-slate-500" />
+                            <X className="w-4 h-4 text-muted-foreground" />
                           </Button>
                         </div>
                       ) : deletingId === item.id ? (
@@ -869,7 +869,7 @@ export function ItemsClient({
                             onClick={() => setDeletingId(null)}
                             title="Cancel"
                           >
-                            <X className="w-4 h-4 text-slate-500" />
+                            <X className="w-4 h-4 text-muted-foreground" />
                           </Button>
                         </div>
                       ) : cloningId === item.id ? (
@@ -897,7 +897,7 @@ export function ItemsClient({
                             onClick={() => setCloningId(null)}
                             title="Cancel"
                           >
-                            <X className="w-4 h-4 text-slate-500" />
+                            <X className="w-4 h-4 text-muted-foreground" />
                           </Button>
                         </div>
                       ) : (
@@ -909,7 +909,7 @@ export function ItemsClient({
                             onClick={() => startEdit(item)}
                             title="Edit item"
                           >
-                            <Pencil className="w-4 h-4 text-slate-500" />
+                            <Pencil className="w-4 h-4 text-muted-foreground" />
                           </Button>
                           {isPhone && !isAlreadyCloned && (
                             <Button
@@ -927,7 +927,7 @@ export function ItemsClient({
                                   : "Clone as New Phone"
                               }
                             >
-                              <Copy className="w-4 h-4 text-slate-500" />
+                              <Copy className="w-4 h-4 text-muted-foreground" />
                             </Button>
                           )}
                           <Button

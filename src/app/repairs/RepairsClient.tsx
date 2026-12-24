@@ -273,12 +273,12 @@ export function RepairsClient({
       </div>
 
       {error && (
-        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+        <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/30 text-sm text-destructive">
           {error}
         </div>
       )}
       {msg && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 font-medium">
+        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-sm text-emerald-700 dark:text-emerald-400 font-medium">
           {msg}
         </div>
       )}
@@ -423,7 +423,7 @@ export function RepairsClient({
                   <div className="font-semibold mt-1">
                     {job.deviceModel} — {job.customerName} ({job.customerPhone})
                   </div>
-                  <div className="text-sm text-slate-600">{job.issueDescription}</div>
+                  <div className="text-sm text-muted-foreground">{job.issueDescription}</div>
                 </div>
 
                 {job.status !== "DELIVERED" && (
@@ -475,7 +475,7 @@ export function RepairsClient({
               </div>
 
               {job.partsUsed.length > 0 && (
-                <div className="text-xs bg-slate-50 rounded p-2 border">
+                <div className="text-xs bg-muted/50 rounded p-2 border">
                   <strong>Parts Consumed:</strong>{" "}
                   {job.partsUsed
                     .map((p) => `${p.itemMaster.name} × ${p.quantity} (${fmt(p.totalCostPaise)})`)
@@ -486,7 +486,7 @@ export function RepairsClient({
               {activeJobId === job.id && actionMode === "PART" && (
                 <form
                   onSubmit={handleConsumePart}
-                  className="p-3 bg-sky-50 border border-sky-200 rounded-lg grid grid-cols-1 md:grid-cols-4 gap-2 items-end"
+                  className="p-3 bg-sky-500/10 border border-sky-500/30 rounded-lg grid grid-cols-1 md:grid-cols-4 gap-2 items-end"
                 >
                   <div className="md:col-span-2">
                     <Label className="text-xs">Part from Stock</Label>
@@ -507,7 +507,7 @@ export function RepairsClient({
                     <Input
                       type="number"
                       min="1"
-                      className="h-9 bg-white"
+                      className="h-9 bg-background"
                       value={partQty}
                       onChange={(e) => setPartQty(e.target.value)}
                       required
@@ -532,7 +532,7 @@ export function RepairsClient({
               {activeJobId === job.id && actionMode === "DELIVER" && (
                 <form
                   onSubmit={handleDeliver}
-                  className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg grid grid-cols-1 md:grid-cols-4 gap-2 items-end"
+                  className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg grid grid-cols-1 md:grid-cols-4 gap-2 items-end"
                 >
                   <div>
                     <Label className="text-xs">Total Bill Incl. GST (₹)</Label>
@@ -540,7 +540,7 @@ export function RepairsClient({
                       type="number"
                       step="0.01"
                       min="1"
-                      className="h-9 bg-white"
+                      className="h-9 bg-background"
                       value={serviceChargeRupees}
                       onChange={(e) => setServiceChargeRupees(e.target.value)}
                       required
