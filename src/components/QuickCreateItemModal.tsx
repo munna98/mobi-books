@@ -61,7 +61,7 @@ const TYPE_META: Record<
   NEW_PHONE: {
     label: "New Phone",
     nameLabel: "Model / Variant Name *",
-    namePlaceholder: "e.g. iPhone 15 128GB Black",
+    namePlaceholder: "e.g. iPhone 15 128GB",
     defaultHsn: "8517",
     defaultGstPercent: "18",
     Icon: Smartphone,
