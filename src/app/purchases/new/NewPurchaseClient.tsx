@@ -650,7 +650,7 @@ export function NewPurchaseClient({
                     },
                     ...suppliers.map((s) => ({
                       value: s.id,
-                      label: `${s.name} (State ${s.stateCode})`,
+                      label: s.name,
                       keywords: `${s.name} supplier dealer`,
                     })),
                   ]}
@@ -844,11 +844,7 @@ export function NewPurchaseClient({
                           searchPlaceholder="Search item..."
                           options={supplierItems.map((it) => ({
                             value: it.id,
-                            label: `${it.name} · ${
-                              it.itemType === "USED_PHONE"
-                                ? "0% ITC"
-                                : `${(it.gstRateBps / 100).toFixed(0)}% GST`
-                            }`,
+                            label: it.name,
                             keywords: `${it.name} ${it.itemType}`,
                             badge:
                               it.itemType === "NEW_PHONE"

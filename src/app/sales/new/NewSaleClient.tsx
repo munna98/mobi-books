@@ -577,7 +577,7 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
                       { value: "", label: "Walk-in Customer" },
                       ...customers.map((c) => ({
                         value: c.id,
-                        label: `${c.name} (State ${c.stateCode})`,
+                        label: c.name,
                       })),
                     ]}
                     searchPlaceholder="Search customer..."

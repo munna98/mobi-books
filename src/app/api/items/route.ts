@@ -35,6 +35,17 @@ export async function POST(req: NextRequest) {
       return jsonError("name and itemType are required.");
     }
 
+    const duplicate = await prisma.itemMaster.findFirst({
+      where: {
+        tenantId: session.tenantId,
+        name: { equals: name, mode: "insensitive" },
+      },
+      select: { id: true, name: true },
+    });
+    if (duplicate) {
+      return jsonError(`Item "${duplicate.name}" already exists.`, 409);
+    }
+
     let taxSlabId: string | null = body.taxSlabId ? String(body.taxSlabId).trim() : null;
     let gstRateBps: number;
 

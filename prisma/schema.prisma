@@ -182,6 +182,7 @@ model Party {
   emiFinanced   EmiRecord[]      @relation("EmiFinanceCompany")
   repairJobs    RepairJobCard[]
 
+  @@unique([tenantId, name])
   @@index([tenantId])
   @@index([tenantId, isActive, name])
   @@index([tenantId, partyType])
@@ -337,6 +338,7 @@ model ItemMaster {
   repairParts    RepairPartUsage[]
   refurbParts    RefurbEntry[]
 
+  @@unique([tenantId, name])
   @@unique([tenantId, sku])
   @@unique([tenantId, barcode])
   @@index([tenantId, itemType])

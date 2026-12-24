@@ -41,6 +41,17 @@ export async function POST(req: NextRequest) {
       return jsonError("Valid name and partyType are required.");
     }
 
+    const duplicate = await prisma.party.findFirst({
+      where: {
+        tenantId: session.tenantId,
+        name: { equals: name, mode: "insensitive" },
+      },
+      select: { id: true, name: true },
+    });
+    if (duplicate) {
+      return jsonError(`Party "${duplicate.name}" already exists.`, 409);
+    }
+
     const controlCode = PARTY_CONTROL_CODE[partyType];
     const controlAccount = await prisma.ledgerAccount.findUnique({
       where: {

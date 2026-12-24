@@ -46,6 +46,20 @@ export async function PATCH(
       return jsonError("Party name cannot be empty.");
     }
 
+    if (name.toLowerCase() !== existing.name.toLowerCase()) {
+      const duplicate = await prisma.party.findFirst({
+        where: {
+          tenantId: session.tenantId,
+          id: { not: id },
+          name: { equals: name, mode: "insensitive" },
+        },
+        select: { id: true, name: true },
+      });
+      if (duplicate) {
+        return jsonError(`Party "${duplicate.name}" already exists.`, 409);
+      }
+    }
+
     const nextType =
       body.partyType !== undefined
         ? (body.partyType as PartyType)

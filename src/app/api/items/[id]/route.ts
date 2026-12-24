@@ -25,6 +25,20 @@ export async function PATCH(
       return jsonError("Item name cannot be empty.");
     }
 
+    if (name.toLowerCase() !== existing.name.toLowerCase()) {
+      const duplicate = await prisma.itemMaster.findFirst({
+        where: {
+          tenantId: session.tenantId,
+          id: { not: id },
+          name: { equals: name, mode: "insensitive" },
+        },
+        select: { id: true, name: true },
+      });
+      if (duplicate) {
+        return jsonError(`Item "${duplicate.name}" already exists.`, 409);
+      }
+    }
+
     const defaultSalePaise =
       body.defaultSaleRupees !== undefined
         ? String(body.defaultSaleRupees).trim()
