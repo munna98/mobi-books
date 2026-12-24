@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ArrowRight, Lock, Pencil, Search } from "lucide-react";
+import { Lock, Pencil, Search } from "lucide-react";
 
 interface VoucherListItem {
   id: string;
@@ -38,8 +37,6 @@ function fmt(paiseStr: string): string {
 }
 
 export default function VouchersLookupPage() {
-  const router = useRouter();
-  const [jumpNumber, setJumpNumber] = useState("");
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("");
@@ -81,39 +78,19 @@ export default function VouchersLookupPage() {
     };
   }, [debouncedQuery, typeFilter, taxFilter, paramsKey]);
 
-  function handleJump(e: React.FormEvent) {
-    e.preventDefault();
-    const target = jumpNumber.trim();
-    if (!target) return;
-    router.push(`/vouchers/${encodeURIComponent(target)}`);
-  }
+  const currentTypeItem = typeFilter
+    ? VOUCHER_NAV_ITEMS.find((i) => i.type === typeFilter) ?? null
+    : null;
 
   return (
     <div className="space-y-6">
-      <VoucherNav hideLatestShortcut />
+      <VoucherNav voucherType={typeFilter || undefined} hideLatestShortcut />
 
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Vouchers</h1>
+        <h1 className="text-2xl font-bold tracking-tight">
+          {currentTypeItem ? `${currentTypeItem.label} Vouchers` : "Vouchers"}
+        </h1>
       </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Go to Voucher Number</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleJump} className="flex flex-col sm:flex-row gap-2">
-            <Input
-              className="h-10 font-mono sm:max-w-sm"
-              value={jumpNumber}
-              onChange={(e) => setJumpNumber(e.target.value)}
-              placeholder="e.g. SL-2627-0001 or PR-2627-0001"
-            />
-            <Button type="submit" className="h-10 gap-1.5">
-              Open Voucher <ArrowRight className="w-4 h-4" />
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
 
       <Card>
         <CardHeader className="space-y-3">
@@ -148,29 +125,31 @@ export default function VouchersLookupPage() {
               ))}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant={typeFilter === "" ? "default" : "outline"}
-              className="h-7 px-2.5 text-xs"
-              onClick={() => setTypeFilter("")}
-            >
-              All Types
-            </Button>
-            {VOUCHER_NAV_ITEMS.map((item) => (
+          {!typeFilter && (
+            <div className="flex flex-wrap items-center gap-1.5">
               <Button
-                key={item.type}
                 type="button"
                 size="sm"
-                variant={typeFilter === item.type ? "default" : "outline"}
+                variant={typeFilter === "" ? "default" : "outline"}
                 className="h-7 px-2.5 text-xs"
-                onClick={() => setTypeFilter(item.type)}
+                onClick={() => setTypeFilter("")}
               >
-                {item.label}
+                All Types
               </Button>
-            ))}
-          </div>
+              {VOUCHER_NAV_ITEMS.map((item) => (
+                <Button
+                  key={item.type}
+                  type="button"
+                  size="sm"
+                  variant={typeFilter === item.type ? "default" : "outline"}
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => setTypeFilter(item.type)}
+                >
+                  {item.label}
+                </Button>
+              ))}
+            </div>
+          )}
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
