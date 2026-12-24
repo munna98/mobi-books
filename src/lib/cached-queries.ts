@@ -17,14 +17,14 @@ import {
 export async function getCachedTenantConfig(tenantId: string) {
   "use cache";
   cacheTag(`tenant-config:${tenantId}`);
-  cacheLife("minutes");
+  cacheLife("hours");
   return getTenantConfig(tenantId);
 }
 
 export async function getCachedAccounts(tenantId: string) {
   "use cache";
   cacheTag(`accounts:${tenantId}`);
-  cacheLife("minutes");
+  cacheLife("hours");
   return prisma.ledgerAccount.findMany({
     where: { tenantId, isActive: true },
     select: {
@@ -42,8 +42,8 @@ export async function getCachedAccounts(tenantId: string) {
 
 export async function getCachedItemsForBilling(tenantId: string) {
   "use cache";
-  cacheTag(`items:${tenantId}`);
-  cacheLife("minutes");
+  cacheTag(`items-catalog:${tenantId}`);
+  cacheLife("hours");
   const rows = await prisma.itemMaster.findMany({
     where: { tenantId, isActive: true },
     select: {
@@ -63,7 +63,7 @@ export async function getCachedItemsForBilling(tenantId: string) {
 
 export async function getCachedInStockPhonesForBilling(tenantId: string) {
   "use cache";
-  cacheTag(`items:${tenantId}`);
+  cacheTag(`stock-imeis:${tenantId}`);
   cacheLife("minutes");
   const rawUnits = await prisma.phoneUnit.findMany({
     where: { tenantId, status: "IN_STOCK" },

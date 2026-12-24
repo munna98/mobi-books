@@ -77,7 +77,7 @@ const CATEGORY_FILTERS = [
 
 export interface NewSaleInitialData {
   items: Item[];
-  inStockPhones: InStockPhone[];
+  inStockPhones?: InStockPhone[];
   customers: Party[];
   financeCos: Party[];
   cashBankAccounts: Account[];
@@ -89,12 +89,16 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
   const searchParams = useSearchParams();
   const editParam = searchParams.get("edit");
   const wasEditingRef = useRef(false);
+  const editedSoldPhoneIdsRef = useRef<Set<string>>(new Set());
   const [editingVoucherNumber, setEditingVoucherNumber] = useState<string | null>(null);
   const [voucherDate, setVoucherDate] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
   const [items, setItems] = useState<Item[]>(initialData?.items ?? []);
   const [inStockPhones, setInStockPhones] = useState<InStockPhone[]>(
     initialData?.inStockPhones ?? []
+  );
+  const [inStockPhonesLoading, setInStockPhonesLoading] = useState<boolean>(
+    !initialData?.inStockPhones
   );
   const [customers, setCustomers] = useState<Party[]>(initialData?.customers ?? []);
   const [financeCos, setFinanceCos] = useState<Party[]>(initialData?.financeCos ?? []);
@@ -135,10 +139,31 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
     initialData?.isGstRegistered ?? true
   );
 
+  async function refreshInStockPhones() {
+    setInStockPhonesLoading(true);
+    try {
+      const uData = await fetch("/api/stock/imeis?status=IN_STOCK&compact=1").then((r) =>
+        r.json()
+      );
+      const fresh: InStockPhone[] = uData.units ?? [];
+      setInStockPhones((prev) => {
+        const keepIds = editedSoldPhoneIdsRef.current;
+        if (keepIds.size === 0) return fresh;
+        const freshIds = new Set(fresh.map((u) => u.id));
+        const extra = prev.filter((u) => keepIds.has(u.id) && !freshIds.has(u.id));
+        return extra.length > 0 ? [...extra, ...fresh] : fresh;
+      });
+    } catch {
+      // keep existing list on transient network error
+    } finally {
+      setInStockPhonesLoading(false);
+    }
+  }
+
   async function loadAll() {
     const [iData, uData, pData, aData, tData] = await Promise.all([
       fetch("/api/items").then((r) => r.json()),
-      fetch("/api/stock/imeis?status=IN_STOCK").then((r) => r.json()),
+      fetch("/api/stock/imeis?status=IN_STOCK&compact=1").then((r) => r.json()),
       fetch("/api/parties").then((r) => r.json()),
       fetch("/api/accounts").then((r) => r.json()),
       fetch("/api/tenant/settings").then((r) => r.json()),
@@ -150,6 +175,7 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
     if (firstUsed) setExItemMasterId(firstUsed.id);
 
     setInStockPhones(uData.units ?? []);
+    setInStockPhonesLoading(false);
 
     const allParties: Party[] = pData.parties ?? [];
     setCustomers(
@@ -166,6 +192,7 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
   }
 
   function resetToNewSale(availableItems: Item[] = items) {
+    editedSoldPhoneIdsRef.current.clear();
     setEditingVoucherNumber(null);
     setVoucherDate(new Date().toISOString().slice(0, 10));
     setCategoryFilter("ALL");
@@ -203,6 +230,8 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
       let cbAccounts = initialData?.cashBankAccounts ?? [];
       if (!initialData && items.length === 0) {
         await loadAll();
+      } else if (initialData && !initialData.inStockPhones) {
+        void refreshInStockPhones();
       }
       if (!editParam) return;
 
@@ -226,6 +255,11 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
       setVoucherDate(v.voucherDate.slice(0, 10));
 
       // Merge soldPhones from this voucher into inStockPhones so their IMEIs remain selectable
+      editedSoldPhoneIdsRef.current = new Set(
+        Array.isArray(v.soldPhones)
+          ? v.soldPhones.map((sp: { id: string }) => sp.id)
+          : []
+      );
       if (Array.isArray(v.soldPhones) && v.soldPhones.length > 0) {
         setInStockPhones((prev) => {
           const existingIds = new Set(prev.map((u) => u.id));
@@ -462,9 +496,16 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
         toast.success(`Updated ${data.voucher.voucherNumber}`, "Stock & ledger re-posted.");
         router.push(`/vouchers/${encodeURIComponent(data.voucher.voucherNumber)}`);
       } else {
+        const soldImeis = new Set(
+          lines.map((l) => l.imei.trim()).filter(Boolean)
+        );
+        const hadExchange = hasExchange;
         setLastPostedNumber(data.voucher.voucherNumber);
         setSuccessMsg(`Bill ${data.voucher.voucherNumber} saved!`);
         toast.success(`Bill ${data.voucher.voucherNumber} saved!`);
+        if (soldImeis.size > 0) {
+          setInStockPhones((prev) => prev.filter((u) => !soldImeis.has(u.imei)));
+        }
         setLines([{ itemMasterId: "", imei: "", quantity: "1", unitPriceRupees: "" }]);
         setCashRupees("");
         setCreditRupees("");
@@ -474,7 +515,9 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
         setExValuationRupees("");
         setHasEmi(false);
         setEmiRupees("");
-        await loadAll();
+        if (hadExchange) {
+          void refreshInStockPhones();
+        }
       }
     } finally {
       setSubmitting(false);
@@ -568,6 +611,9 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
             </div>
             <CameraImeiScanner onDetected={(code) => setImeiQuery(code)} />
           </div>
+          {inStockPhonesLoading && imeiQuery.trim().length >= 3 && (
+            <div className="text-xs text-sky-700 pt-1">Loading in-stock IMEIs...</div>
+          )}
           {matchingQuickPhones.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-1">
               {matchingQuickPhones.map((u) => (
@@ -764,8 +810,13 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
                             )
                           )
                         }
-                        placeholder="-- Pick IMEI --"
+                        placeholder={inStockPhonesLoading ? "Loading IMEIs..." : "-- Pick IMEI --"}
                         searchPlaceholder="Search IMEI..."
+                        emptyMessage={
+                          inStockPhonesLoading
+                            ? "Loading in-stock IMEIs..."
+                            : "No matching items found."
+                        }
                         options={matchingImeis.map((u) => ({
                           value: u.imei,
                           label: `${u.imei}${u.color ? ` · ${u.color}` : ""} (Cost ₹${(

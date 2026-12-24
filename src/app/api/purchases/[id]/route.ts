@@ -61,7 +61,12 @@ export async function PUT(
         conditionNotes: body.conditionNotes ? String(body.conditionNotes) : undefined,
         narration: body.narration ? String(body.narration) : undefined,
       });
-      revalidateTenantTags(session.tenantId, ["dashboard", "reports", "items"]);
+      revalidateTenantTags(session.tenantId, [
+        "dashboard",
+        "reports",
+        "items",
+        "stock-imeis",
+      ]);
       return jsonOk({ voucher });
     }
 
@@ -87,6 +92,12 @@ export async function PUT(
       narration: body.narration ? String(body.narration) : undefined,
       lines,
     });
+    revalidateTenantTags(session.tenantId, [
+      "dashboard",
+      "reports",
+      "items",
+      "stock-imeis",
+    ]);
     return jsonOk({ voucher });
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to update purchase", 400);

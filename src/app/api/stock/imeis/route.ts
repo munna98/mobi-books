@@ -11,6 +11,35 @@ export async function GET(req: NextRequest) {
   try {
     const status = req.nextUrl.searchParams.get("status") as ImeiStatus | null;
     const itemType = req.nextUrl.searchParams.get("itemType") as ItemType | null;
+    const compact = req.nextUrl.searchParams.get("compact") === "1";
+
+    if (compact) {
+      const units = await prisma.phoneUnit.findMany({
+        where: {
+          tenantId: session.tenantId,
+          ...(status ? { status } : {}),
+          ...(itemType ? { itemType } : {}),
+        },
+        select: {
+          id: true,
+          imei: true,
+          color: true,
+          itemMasterId: true,
+          itemType: true,
+          purchaseCostPaise: true,
+          refurbCostPaise: true,
+          itemMaster: {
+            select: {
+              name: true,
+              defaultSalePaise: true,
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      return jsonOk({ units });
+    }
+
     const units = await prisma.phoneUnit.findMany({
       where: {
         tenantId: session.tenantId,

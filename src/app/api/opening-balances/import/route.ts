@@ -20,13 +20,19 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await importOpeningMastersXml(session.tenantId, xmlContent, openingDate);
-    revalidateTenantTags(session.tenantId, [
-      "dashboard",
-      "reports",
-      "accounts",
-      "parties",
-      "items",
-    ]);
+    revalidateTenantTags(
+      session.tenantId,
+      [
+        "dashboard",
+        "reports",
+        "accounts",
+        "parties",
+        "items",
+        "items-catalog",
+        "stock-imeis",
+      ],
+      { expire: 0 }
+    );
     return jsonOk(result, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Opening balance import failed", 400);

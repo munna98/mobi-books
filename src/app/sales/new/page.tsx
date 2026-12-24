@@ -1,9 +1,8 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { getSessionUser } from "@/lib/auth";
+import { VoucherFormSkeleton } from "@/components/RouteLoadingSkeletons";
 import {
   getCachedAccounts,
-  getCachedInStockPhonesForBilling,
   getCachedItemsForBilling,
   getCachedPartiesForBilling,
   getCachedTenantConfig,
@@ -11,7 +10,6 @@ import {
 import { NewSaleClient, type NewSaleInitialData } from "./NewSaleClient";
 
 async function NewSaleLoader() {
-  await connection();
   const session = await getSessionUser();
 
   if (!session?.tenantId) {
@@ -19,9 +17,8 @@ async function NewSaleLoader() {
   }
 
   const tid = session.tenantId;
-  const [items, inStockPhones, parties, accounts, tenantConfig] = await Promise.all([
+  const [items, parties, accounts, tenantConfig] = await Promise.all([
     getCachedItemsForBilling(tid),
-    getCachedInStockPhonesForBilling(tid),
     getCachedPartiesForBilling(tid),
     getCachedAccounts(tid),
     getCachedTenantConfig(tid),
@@ -29,7 +26,6 @@ async function NewSaleLoader() {
 
   const initialData: NewSaleInitialData = {
     items,
-    inStockPhones,
     customers: parties.filter(
       (p) => p.partyType === "CUSTOMER" || p.partyType === "CUSTOMER_SUPPLIER"
     ),
@@ -45,7 +41,7 @@ async function NewSaleLoader() {
 
 export default function NewSalePage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading sale screen...</div>}>
+    <Suspense fallback={<VoucherFormSkeleton />}>
       <NewSaleLoader />
     </Suspense>
   );

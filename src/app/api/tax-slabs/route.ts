@@ -93,7 +93,11 @@ export async function PATCH(req: NextRequest) {
         },
       });
 
-      revalidateTenantTags(session.tenantId, ["tax-slabs", "items"]);
+      revalidateTenantTags(
+        session.tenantId,
+        ["tax-slabs", "items", "items-catalog"],
+        { expire: 0 }
+      );
       return jsonOk({ migratedCount: result.count, targetSlab });
     }
 
@@ -146,7 +150,11 @@ export async function PATCH(req: NextRequest) {
       return slab;
     });
 
-    revalidateTenantTags(session.tenantId, ["tax-slabs", "items"]);
+    revalidateTenantTags(
+      session.tenantId,
+      ["tax-slabs", "items", "items-catalog"],
+      { expire: 0 }
+    );
     return jsonOk({ slab: updated });
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to update tax slab", 400);

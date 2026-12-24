@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { revalidateTag } from "next/cache";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { ItemType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
       },
       include: { taxSlab: true },
     });
-    revalidateTag(`items:${session.tenantId}`, { expire: 0 });
+    revalidateTenantTags(session.tenantId, ["items", "items-catalog"], { expire: 0 });
     return jsonOk({ item }, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to create item", 400);

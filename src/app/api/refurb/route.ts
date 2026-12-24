@@ -52,7 +52,12 @@ export async function POST(req: NextRequest) {
       description: String(body.description ?? ""),
     });
 
-    revalidateTenantTags(session.tenantId, ["dashboard", "reports", "items"]);
+    revalidateTenantTags(session.tenantId, [
+      "dashboard",
+      "reports",
+      "items",
+      "stock-imeis",
+    ]);
     return jsonOk(res, 201);
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to add refurb cost", 400);

@@ -80,7 +80,12 @@ export async function PUT(
       emi,
     });
 
-    revalidateTenantTags(session.tenantId, ["dashboard", "reports", "items"]);
+    revalidateTenantTags(session.tenantId, [
+      "dashboard",
+      "reports",
+      "items",
+      "stock-imeis",
+    ]);
     return jsonOk({ voucher });
   } catch (err) {
     return jsonError(err instanceof Error ? err.message : "Failed to update sale", 400);
