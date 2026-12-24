@@ -5,6 +5,7 @@ import { serializeBigInts } from "./serialize";
 import { getTrialBalance } from "./accounting-reports";
 import {
   getGstSummary,
+  getItemMarginReport,
   getOutstandingReport,
   getPnlAndBalanceSheet,
   getRepairAndReturnsReport,
@@ -348,11 +349,12 @@ export async function getCachedBusinessReportSection(
   const toDate = toStr ? new Date(`${toStr}T00:00:00.000Z`) : undefined;
 
   if (section === "sales") {
-    const [salesByType, usedPhoneMargins] = await Promise.all([
+    const [salesByType, usedPhoneMargins, itemMargins] = await Promise.all([
       getSalesByItemType(tenantId, fromDate, toDate),
       getUsedPhoneMarginReport(tenantId),
+      getItemMarginReport(tenantId, fromDate, toDate),
     ]);
-    return serializeBigInts({ salesByType, usedPhoneMargins });
+    return serializeBigInts({ salesByType, usedPhoneMargins, itemMargins });
   }
 
   if (section === "stock") {
@@ -393,6 +395,7 @@ export async function getCachedBusinessReportSection(
   const [
     salesByType,
     usedPhoneMargins,
+    itemMargins,
     stock,
     outstanding,
     pendingEmi,
@@ -402,6 +405,7 @@ export async function getCachedBusinessReportSection(
   ] = await Promise.all([
     getSalesByItemType(tenantId, fromDate, toDate),
     getUsedPhoneMarginReport(tenantId),
+    getItemMarginReport(tenantId, fromDate, toDate),
     getStockReport(tenantId),
     getOutstandingReport(tenantId),
     prisma.emiRecord.findMany({
@@ -420,6 +424,7 @@ export async function getCachedBusinessReportSection(
   return serializeBigInts({
     salesByType,
     usedPhoneMargins,
+    itemMargins,
     stock,
     outstanding,
     pendingEmi,

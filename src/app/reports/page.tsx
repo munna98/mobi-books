@@ -17,7 +17,7 @@ const REPORT_CARDS = [
   {
     href: "/reports/sales",
     title: "Sales & Margins",
-    description: "Sales by item stream (new phones, used phones, accessories, repairs) and used phone margin per IMEI.",
+    description: "Sales by item stream and per-item / per-IMEI margin breakdown across all items.",
     icon: BarChart3,
   },
   {

@@ -1,6 +1,9 @@
 "use client";
 
+import { useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatEnumLabel } from "@/lib/utils";
 import {
   Table,
@@ -16,6 +19,24 @@ import {
   useBusinessReport,
 } from "@/components/reports/BusinessReportShell";
 
+interface ItemMarginRow {
+  id: string;
+  itemType: string;
+  imei: string;
+  model: string;
+  quantity: number;
+  voucherNumber: string;
+  saleDate: string;
+  purchaseCostPaise: string;
+  refurbCostPaise: string;
+  totalCostPaise: string;
+  taxablePaise: string;
+  sellingPricePaise: string;
+  marginPaise: string;
+  gstPaise: string;
+  netProfitPaise: string;
+}
+
 interface SalesReportData {
   salesByType: Array<{
     itemType: string;
@@ -25,26 +46,33 @@ interface SalesReportData {
     grossPaise: string;
     profitPaise: string;
   }>;
-  usedPhoneMargins: Array<{
-    voucherNumber: string;
-    imei: string;
-    model: string;
-    totalCostPaise: string;
-    sellingPricePaise: string;
-    marginPaise: string;
-    gstPaise: string;
-  }>;
+  itemMargins: ItemMarginRow[];
 }
+
+const STREAM_FILTERS = [
+  { value: "ALL", label: "All Items" },
+  { value: "NEW_PHONE", label: "New Phones" },
+  { value: "USED_PHONE", label: "Used Phones" },
+  { value: "ACCESSORY", label: "Accessories" },
+  { value: "SERVICE", label: "Services" },
+] as const;
 
 export default function SalesReportPage() {
   const { data, loading, fromDate, setFromDate, toDate, setToDate, load } =
     useBusinessReport<SalesReportData>("sales");
+  const [streamFilter, setStreamFilter] = useState<string>("ALL");
+
+  const filteredMargins = useMemo(() => {
+    const rows = data?.itemMargins ?? [];
+    if (streamFilter === "ALL") return rows;
+    return rows.filter((r) => r.itemType === streamFilter);
+  }, [data?.itemMargins, streamFilter]);
 
   return (
     <div className="space-y-6">
       <ReportPageHeader
         title="Sales & Margins"
-        description="Sales by item stream and used phone margin per IMEI."
+        description="Sales by item stream and per-item / per-IMEI margin breakdown."
         showDateFilter
         fromDate={fromDate}
         toDate={toDate}
@@ -91,32 +119,85 @@ export default function SalesReportPage() {
           </Card>
 
           <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Used Phone Margin per IMEI</CardTitle>
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <CardTitle className="text-base">Item &amp; IMEI Margin Breakdown</CardTitle>
+              <Tabs value={streamFilter} onValueChange={setStreamFilter}>
+                <TabsList className="flex-wrap h-auto">
+                  {STREAM_FILTERS.map((f) => (
+                    <TabsTrigger key={f.value} value={f.value}>
+                      {f.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
             </CardHeader>
             <CardContent className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>IMEI</TableHead>
-                    <TableHead>Model</TableHead>
-                    <TableHead className="text-right">Buy + Refurb</TableHead>
+                    <TableHead>Date / Bill</TableHead>
+                    <TableHead>Stream</TableHead>
+                    <TableHead>Item / IMEI</TableHead>
+                    <TableHead className="text-right">Qty</TableHead>
+                    <TableHead className="text-right">Cost</TableHead>
                     <TableHead className="text-right">Sold Price</TableHead>
-                    <TableHead className="text-right">Margin</TableHead>
-                    <TableHead className="text-right">Margin GST</TableHead>
+                    <TableHead className="text-right">GST</TableHead>
+                    <TableHead className="text-right">Profit / Margin</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.usedPhoneMargins.map((u) => (
-                    <TableRow key={`${u.voucherNumber}-${u.imei}`}>
-                      <TableCell className="font-mono text-xs">{u.imei}</TableCell>
-                      <TableCell>{u.model}</TableCell>
-                      <TableCell className="text-right">{fmtPaise(u.totalCostPaise)}</TableCell>
-                      <TableCell className="text-right">{fmtPaise(u.sellingPricePaise)}</TableCell>
-                      <TableCell className="text-right font-semibold">{fmtPaise(u.marginPaise)}</TableCell>
-                      <TableCell className="text-right">{fmtPaise(u.gstPaise)}</TableCell>
+                  {filteredMargins.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="text-center text-muted-foreground py-6">
+                        No sales found for the selected stream and date range.
+                      </TableCell>
                     </TableRow>
-                  ))}
+                  ) : (
+                    filteredMargins.map((u) => {
+                      const isUsed = u.itemType === "USED_PHONE";
+                      const primaryMargin = isUsed ? u.marginPaise : u.netProfitPaise;
+                      return (
+                        <TableRow key={u.id}>
+                          <TableCell className="whitespace-nowrap text-xs">
+                            <div>{new Date(u.saleDate).toLocaleDateString("en-IN")}</div>
+                            <div className="font-mono text-muted-foreground">{u.voucherNumber}</div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="text-xs whitespace-nowrap">
+                              {formatEnumLabel(u.itemType)}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="font-medium">{u.model}</div>
+                            {u.imei !== "—" && (
+                              <div className="font-mono text-xs text-muted-foreground">
+                                IMEI: {u.imei}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">{u.quantity}</TableCell>
+                          <TableCell className="text-right">
+                            <div>{fmtPaise(u.totalCostPaise)}</div>
+                            {BigInt(u.refurbCostPaise) > 0n && (
+                              <div className="text-[11px] text-muted-foreground">
+                                incl. refurb {fmtPaise(u.refurbCostPaise)}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">{fmtPaise(u.sellingPricePaise)}</TableCell>
+                          <TableCell className="text-right">{fmtPaise(u.gstPaise)}</TableCell>
+                          <TableCell className="text-right font-semibold text-emerald-700">
+                            <div>{fmtPaise(primaryMargin)}</div>
+                            {isUsed && (
+                              <div className="text-[11px] font-normal text-muted-foreground">
+                                Net: {fmtPaise(u.netProfitPaise)}
+                              </div>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
                 </TableBody>
               </Table>
             </CardContent>

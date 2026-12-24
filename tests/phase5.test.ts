@@ -10,6 +10,7 @@ import {
 import { postSalesInvoice } from "../src/lib/sales-engine";
 import {
   getGstSummary,
+  getItemMarginReport,
   getOutstandingReport,
   getPnlAndBalanceSheet,
   getSalesByItemType,
@@ -129,6 +130,18 @@ test("Phase 5 Reports: Sales by item_type, Margin per IMEI, Stock ageing, Outsta
   assert.equal(margins.length, 1);
   assert.equal(margins[0].marginPaise, 200000n);
   assert.equal(margins[0].gstPaise, 30508n);
+
+  // Verify All-Items Margin Report includes both New Phone & Used Phone and respects date filters
+  const allMargins = await getItemMarginReport(
+    tenantId,
+    new Date("2026-04-01T00:00:00.000Z"),
+    new Date("2026-04-30T00:00:00.000Z"),
+    prisma
+  );
+  assert.equal(allMargins.length, 2);
+  const newPhoneMargin = allMargins.find((m) => m.itemType === "NEW_PHONE")!;
+  assert.equal(newPhoneMargin.imei, "351000000000001");
+  assert.equal(newPhoneMargin.netProfitPaise, 1000000n);
 
   // Verify Stock Ageing (2026-01-15 to 2026-04-10 = 85 days -> "61-90")
   const stock = await getStockReport(tenantId, new Date("2026-04-10T00:00:00.000Z"), prisma);

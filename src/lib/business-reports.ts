@@ -201,14 +201,41 @@ export async function getSalesSummaryBuckets(
   };
 }
 
-export async function getUsedPhoneMarginReport(
+export interface ItemMarginRow {
+  id: string;
+  itemType: ItemType;
+  imei: string;
+  model: string;
+  quantity: number;
+  voucherNumber: string;
+  saleDate: Date;
+  purchaseCostPaise: bigint;
+  refurbCostPaise: bigint;
+  totalCostPaise: bigint;
+  taxablePaise: bigint;
+  sellingPricePaise: bigint;
+  marginPaise: bigint;
+  gstPaise: bigint;
+  netProfitPaise: bigint;
+}
+
+/**
+ * Per-sale-line margin & profit breakdown across all item types (or filtered by itemType/dates).
+ */
+export async function getItemMarginReport(
   tenantId: string,
-  client: PrismaClient = prisma
-) {
+  fromDate?: Date,
+  toDate?: Date,
+  client: PrismaClient = prisma,
+  itemType?: ItemType
+): Promise<ItemMarginRow[]> {
   const rows = await client.$queryRaw<
     Array<{
+      id: string;
+      itemType: ItemType;
       imei: string | null;
       model: string;
+      quantity: number;
       voucherNumber: string;
       saleDate: Date;
       purchaseCostPaise: bigint;
@@ -219,8 +246,11 @@ export async function getUsedPhoneMarginReport(
     }>
   >`
     SELECT
+      sl."id" AS "id",
+      sl."itemType" AS "itemType",
       sl."imei" AS "imei",
       sl."description" AS "model",
+      sl."quantity"::int AS "quantity",
       v."voucherNumber" AS "voucherNumber",
       v."voucherDate" AS "saleDate",
       COALESCE(pu."purchaseCostPaise", sl."costPaise")::bigint AS "purchaseCostPaise",
@@ -232,8 +262,10 @@ export async function getUsedPhoneMarginReport(
     INNER JOIN "vouchers" v ON v."id" = sl."voucherId"
     LEFT JOIN "phone_units" pu ON pu."tenantId" = sl."tenantId" AND pu."imei" = sl."imei"
     WHERE sl."tenantId" = ${tenantId}
-      AND sl."itemType" = 'USED_PHONE'
-    ORDER BY sl."createdAt" DESC
+      ${itemType ? Prisma.sql`AND sl."itemType" = ${itemType}::"ItemType"` : Prisma.empty}
+      ${fromDate ? Prisma.sql`AND v."voucherDate" >= ${fromDate}::date` : Prisma.empty}
+      ${toDate ? Prisma.sql`AND v."voucherDate" <= ${toDate}::date` : Prisma.empty}
+    ORDER BY v."voucherDate" DESC, sl."createdAt" DESC
   `;
 
   return rows.map((r) => {
@@ -244,19 +276,30 @@ export async function getUsedPhoneMarginReport(
     const taxablePaise = BigInt(r.taxablePaise);
     const gstPaise = BigInt(r.gstPaise);
     return {
+      id: r.id,
+      itemType: r.itemType,
       imei: r.imei ?? "—",
       model: r.model,
+      quantity: Number(r.quantity),
       voucherNumber: r.voucherNumber,
       saleDate: r.saleDate instanceof Date ? r.saleDate : new Date(r.saleDate),
       purchaseCostPaise,
       refurbCostPaise,
       totalCostPaise,
+      taxablePaise,
       sellingPricePaise,
       marginPaise: sellingPricePaise - totalCostPaise,
       gstPaise,
       netProfitPaise: taxablePaise - totalCostPaise,
     };
   });
+}
+
+export async function getUsedPhoneMarginReport(
+  tenantId: string,
+  client: PrismaClient = prisma
+) {
+  return getItemMarginReport(tenantId, undefined, undefined, client, "USED_PHONE");
 }
 
 export async function getStockReport(
