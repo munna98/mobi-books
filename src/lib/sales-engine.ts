@@ -112,11 +112,29 @@ export async function postSalesInvoice(
       throw new Error("Customer must be selected for credit sales.");
     }
 
-    const usedStockAcc = await getAccountByCode(tx, input.tenantId, "1202");
-    const financeRecvAcc = await getAccountByCode(tx, input.tenantId, "1102");
-    const outputCgstAcc = await getAccountByCode(tx, input.tenantId, "2101");
-    const outputSgstAcc = await getAccountByCode(tx, input.tenantId, "2102");
-    const outputIgstAcc = await getAccountByCode(tx, input.tenantId, "2103");
+    const systemCodes = [
+      "1202",
+      "1102",
+      "2101",
+      "2102",
+      "2103",
+      ...Object.values(SALES_ACCOUNT_CODE),
+    ];
+    const systemAccounts = await tx.ledgerAccount.findMany({
+      where: { tenantId: input.tenantId, code: { in: systemCodes } },
+    });
+    const accountByCode = new Map(systemAccounts.map((a) => [a.code, a]));
+    const requireSystemAccount = (code: string) => {
+      const acc = accountByCode.get(code);
+      if (!acc) throw new Error(`System account ${code} not found.`);
+      return acc;
+    };
+
+    const usedStockAcc = requireSystemAccount("1202");
+    const financeRecvAcc = requireSystemAccount("1102");
+    const outputCgstAcc = requireSystemAccount("2101");
+    const outputSgstAcc = requireSystemAccount("2102");
+    const outputIgstAcc = requireSystemAccount("2103");
 
     const revenueByCode = new Map<string, bigint>();
     let totalCgst = 0n;
@@ -128,6 +146,35 @@ export async function postSalesInvoice(
       where: { tenantId: input.tenantId, scheme: "MARGIN_SCHEME", isActive: true },
       orderBy: { createdAt: "asc" },
     });
+
+    const uniqueItemIds = Array.from(
+      new Set([
+        ...input.lines.map((l) => l.itemMasterId),
+        ...(input.exchange ? [input.exchange.itemMasterId] : []),
+      ])
+    );
+    const items = await tx.itemMaster.findMany({
+      where: { id: { in: uniqueItemIds } },
+      include: { taxSlab: true },
+    });
+    const itemById = new Map(items.map((it) => [it.id, it]));
+
+    const candidateImeis = Array.from(
+      new Set(
+        input.lines
+          .map((l) => l.imei?.trim())
+          .filter((v): v is string => Boolean(v))
+      )
+    );
+    const phoneUnits =
+      candidateImeis.length > 0
+        ? await tx.phoneUnit.findMany({
+            where: { tenantId: input.tenantId, imei: { in: candidateImeis } },
+          })
+        : [];
+    const phoneUnitByImei = new Map(phoneUnits.map((u) => [u.imei, u]));
+    const seenImeis = new Set<string>();
+    const remainingStockByItemId = new Map<string, number>();
 
     const preparedLines: Array<{
       itemMasterId: string;
@@ -150,10 +197,7 @@ export async function postSalesInvoice(
     }> = [];
 
     for (const line of input.lines) {
-      const item = await tx.itemMaster.findUnique({
-        where: { id: line.itemMasterId },
-        include: { taxSlab: true },
-      });
+      const item = itemById.get(line.itemMasterId);
       if (!item || item.tenantId !== input.tenantId) {
         throw new Error(`Item ${line.itemMasterId} not found.`);
       }
@@ -172,20 +216,18 @@ export async function postSalesInvoice(
       let phoneUnitId: string | undefined;
 
       if (item.itemType === "NEW_PHONE" || item.itemType === "USED_PHONE") {
-        if (!line.imei || !line.imei.trim()) {
+        const trimmedImei = line.imei?.trim();
+        if (!trimmedImei) {
           throw new Error(`IMEI is required to sell "${item.name}".`);
         }
         if (line.quantity !== 1) {
           throw new Error("Phone sale lines must have quantity = 1 per IMEI.");
         }
-        const unit = await tx.phoneUnit.findUnique({
-          where: {
-            tenantId_imei: {
-              tenantId: input.tenantId,
-              imei: line.imei.trim(),
-            },
-          },
-        });
+        if (seenImeis.has(trimmedImei)) {
+          throw new Error(`Duplicate IMEI ${trimmedImei} in the same invoice.`);
+        }
+        seenImeis.add(trimmedImei);
+        const unit = phoneUnitByImei.get(trimmedImei);
         if (!unit) throw new Error(`IMEI ${line.imei} not found in stock.`);
         if (unit.status !== "IN_STOCK") {
           throw new Error(`IMEI ${line.imei} is ${unit.status} and cannot be sold.`);
@@ -197,9 +239,11 @@ export async function postSalesInvoice(
         phoneUnitId = unit.id;
       } else if (item.itemType === "ACCESSORY") {
         if (line.quantity <= 0) throw new Error("Quantity must be > 0.");
-        if (item.stockQty < line.quantity) {
-          throw new Error(`Insufficient stock for "${item.name}" (available: ${item.stockQty}).`);
+        const available = remainingStockByItemId.get(item.id) ?? item.stockQty;
+        if (available < line.quantity) {
+          throw new Error(`Insufficient stock for "${item.name}" (available: ${available}).`);
         }
+        remainingStockByItemId.set(item.id, available - line.quantity);
         costPaise = item.avgCostPaise * BigInt(line.quantity);
       }
 
@@ -325,9 +369,7 @@ export async function postSalesInvoice(
     }
 
     if (input.exchange && exchangeVal > 0n) {
-      const exItem = await tx.itemMaster.findUnique({
-        where: { id: input.exchange.itemMasterId },
-      });
+      const exItem = itemById.get(input.exchange.itemMasterId);
       if (!exItem || exItem.tenantId !== input.tenantId || exItem.itemType !== "USED_PHONE") {
         throw new Error("Exchange item master must be of type USED_PHONE.");
       }
@@ -365,7 +407,7 @@ export async function postSalesInvoice(
     // Credit legs (Sales accounts + Output GST)
     for (const [code, amount] of revenueByCode.entries()) {
       if (amount > 0n) {
-        const salesAcc = await getAccountByCode(tx, input.tenantId, code);
+        const salesAcc = requireSystemAccount(code);
         ledgerLines.push({
           accountId: salesAcc.id,
           debitPaise: 0n,
@@ -410,65 +452,80 @@ export async function postSalesInvoice(
       tx
     );
 
-    // Record SaleLines & update stock
+    // Record SaleLines & update stock in batches
+    await tx.saleLine.createMany({
+      data: preparedLines.map((sl) => ({
+        tenantId: input.tenantId,
+        voucherId: voucher.id,
+        itemMasterId: sl.itemMasterId,
+        itemType: sl.itemType,
+        invoiceType: sl.invoiceType,
+        description: sl.description,
+        quantity: sl.quantity,
+        unitPricePaise: sl.unitPricePaise,
+        taxablePaise: sl.taxablePaise,
+        taxSlabId: sl.taxSlabId,
+        gstRateBps: sl.gstRateBps,
+        cgstPaise: sl.cgstPaise,
+        sgstPaise: sl.sgstPaise,
+        igstPaise: sl.igstPaise,
+        totalPaise: sl.totalPaise,
+        costPaise: sl.costPaise,
+        marginPaise: sl.marginPaise,
+        imei: sl.imei ?? null,
+      })),
+    });
+
+    const soldPhoneIds = preparedLines
+      .map((sl) => sl.phoneUnitId)
+      .filter((id): id is string => Boolean(id));
+    if (soldPhoneIds.length > 0) {
+      await tx.phoneUnit.updateMany({
+        where: { id: { in: soldPhoneIds } },
+        data: { status: "SOLD", saleVoucherId: voucher.id },
+      });
+    }
+
+    const accessoryQtyByItemId = new Map<string, number>();
+    const stockMovements: Prisma.StockMovementCreateManyInput[] = [];
     for (const sl of preparedLines) {
-      await tx.saleLine.create({
-        data: {
+      if (sl.phoneUnitId) {
+        stockMovements.push({
           tenantId: input.tenantId,
           voucherId: voucher.id,
           itemMasterId: sl.itemMasterId,
+          phoneUnitId: sl.phoneUnitId,
           itemType: sl.itemType,
-          invoiceType: sl.invoiceType,
-          description: sl.description,
-          quantity: sl.quantity,
-          unitPricePaise: sl.unitPricePaise,
-          taxablePaise: sl.taxablePaise,
-          taxSlabId: sl.taxSlabId,
-          gstRateBps: sl.gstRateBps,
-          cgstPaise: sl.cgstPaise,
-          sgstPaise: sl.sgstPaise,
-          igstPaise: sl.igstPaise,
-          totalPaise: sl.totalPaise,
-          costPaise: sl.costPaise,
-          marginPaise: sl.marginPaise,
-          imei: sl.imei ?? null,
-        },
-      });
-
-      if (sl.phoneUnitId) {
-        await tx.phoneUnit.update({
-          where: { id: sl.phoneUnitId },
-          data: { status: "SOLD", saleVoucherId: voucher.id },
-        });
-        await tx.stockMovement.create({
-          data: {
-            tenantId: input.tenantId,
-            voucherId: voucher.id,
-            itemMasterId: sl.itemMasterId,
-            phoneUnitId: sl.phoneUnitId,
-            itemType: sl.itemType,
-            qtyDelta: -1,
-            unitCostPaise: sl.costPaise,
-            totalCostPaise: sl.costPaise,
-          },
+          qtyDelta: -1,
+          unitCostPaise: sl.costPaise,
+          totalCostPaise: sl.costPaise,
         });
       } else if (sl.itemType === "ACCESSORY") {
-        await tx.itemMaster.update({
-          where: { id: sl.itemMasterId },
-          data: { stockQty: { decrement: sl.quantity } },
-        });
-        await tx.stockMovement.create({
-          data: {
-            tenantId: input.tenantId,
-            voucherId: voucher.id,
-            itemMasterId: sl.itemMasterId,
-            itemType: "ACCESSORY",
-            qtyDelta: -sl.quantity,
-            unitCostPaise: sl.costPaise / BigInt(sl.quantity),
-            totalCostPaise: sl.costPaise,
-          },
+        accessoryQtyByItemId.set(
+          sl.itemMasterId,
+          (accessoryQtyByItemId.get(sl.itemMasterId) ?? 0) + sl.quantity
+        );
+        stockMovements.push({
+          tenantId: input.tenantId,
+          voucherId: voucher.id,
+          itemMasterId: sl.itemMasterId,
+          itemType: "ACCESSORY",
+          qtyDelta: -sl.quantity,
+          unitCostPaise: sl.costPaise / BigInt(sl.quantity),
+          totalCostPaise: sl.costPaise,
         });
       }
+    }
+
+    for (const [itemMasterId, qty] of accessoryQtyByItemId.entries()) {
+      await tx.itemMaster.update({
+        where: { id: itemMasterId },
+        data: { stockQty: { decrement: qty } },
+      });
+    }
+
+    if (stockMovements.length > 0) {
+      await tx.stockMovement.createMany({ data: stockMovements });
     }
 
     // Record Exchange old phone into Used Phone Stock
@@ -524,7 +581,7 @@ export async function postSalesInvoice(
     }
 
     return voucher;
-  });
+  }, { maxWait: 10_000, timeout: 30_000 });
 }
 
 export async function updateSalesInvoice(
