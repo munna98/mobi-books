@@ -242,8 +242,8 @@ export function SearchableSelect({
         aria-haspopup="listbox"
         onClick={toggleOpen}
         className={cn(
-          "flex h-11 md:h-9 w-full items-center justify-between gap-2 rounded-lg md:rounded-md border border-slate-200 bg-white px-3 text-left text-base md:text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60",
-          !selectedOption && "text-slate-500",
+          "flex h-11 md:h-8 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 py-1 text-left text-base text-foreground transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:hover:bg-input/50 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
+          !selectedOption && "text-muted-foreground",
           className
         )}
       >
@@ -270,12 +270,12 @@ export function SearchableSelect({
                 e.stopPropagation();
                 onValueChange("");
               }}
-              className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
             >
               <XIcon className="size-3.5" />
             </span>
           )}
-          <ChevronDownIcon className="size-4 text-slate-400" />
+          <ChevronDownIcon className="size-4 text-muted-foreground" />
         </span>
       </button>
 
@@ -291,25 +291,25 @@ export function SearchableSelect({
               ref={dropdownRef}
               onClick={(e) => e.stopPropagation()}
               onKeyDown={handleKeyDown}
-              className="flex max-h-[82dvh] flex-col rounded-t-2xl bg-white shadow-2xl animate-in slide-in-from-bottom duration-200"
+              className="flex max-h-[82dvh] flex-col rounded-t-2xl bg-popover text-popover-foreground shadow-2xl animate-in slide-in-from-bottom duration-200"
             >
               <div className="flex justify-center pt-2.5 pb-1">
-                <div className="h-1 w-10 rounded-full bg-slate-300" />
+                <div className="h-1 w-10 rounded-full bg-muted-foreground/30" />
               </div>
-              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
-                <span className="text-sm font-semibold text-slate-900 truncate">
+              <div className="flex items-center justify-between border-b border-border px-4 py-2">
+                <span className="text-sm font-semibold text-foreground truncate">
                   {placeholder}
                 </span>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-sky-600 active:bg-slate-100"
+                  className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-primary active:bg-accent"
                 >
                   Close
                 </button>
               </div>
-              <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5">
-                <SearchIcon className="size-4 shrink-0 text-slate-400" />
+              <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+                <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
                 <input
                   ref={searchInputRef}
                   type="text"
@@ -319,7 +319,7 @@ export function SearchableSelect({
                     setHighlightedIndex(0);
                   }}
                   placeholder={searchPlaceholder}
-                  className="h-9 w-full bg-transparent text-base text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                  className="h-9 w-full bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
                 />
                 {query && (
                   <button
@@ -329,7 +329,7 @@ export function SearchableSelect({
                       setHighlightedIndex(0);
                       searchInputRef.current?.focus();
                     }}
-                    className="rounded-lg p-1.5 text-slate-400 active:bg-slate-100"
+                    className="rounded-lg p-1.5 text-muted-foreground active:bg-accent"
                   >
                     <XIcon className="size-4" />
                   </button>
@@ -341,7 +341,7 @@ export function SearchableSelect({
                 className="flex-1 overflow-y-auto overscroll-contain p-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
               >
                 {filteredOptions.length === 0 ? (
-                  <div className="px-3 py-8 text-center text-sm text-slate-500">
+                  <div className="px-3 py-8 text-center text-sm text-muted-foreground">
                     {emptyMessage}
                   </div>
                 ) : (
@@ -358,8 +358,8 @@ export function SearchableSelect({
                           disabled={opt.disabled}
                           onClick={() => selectOption(opt)}
                           className={cn(
-                            "flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left text-base transition-colors active:bg-slate-100",
-                            isSelected && "bg-sky-50/70 font-medium text-sky-700",
+                            "flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left text-base transition-colors active:bg-accent",
+                            isSelected && "bg-primary/10 font-medium text-primary",
                             opt.disabled && "cursor-not-allowed opacity-50"
                           )}
                         >
@@ -374,14 +374,14 @@ export function SearchableSelect({
                               </Badge>
                             )}
                             {isSelected && (
-                              <CheckIcon className="size-4 shrink-0 text-sky-600" />
+                              <CheckIcon className="size-4 shrink-0 text-primary" />
                             )}
                           </span>
                         </button>
                       );
                     })}
                     {filteredOptions.length > 120 && (
-                      <div className="px-3 py-2 text-center text-xs text-slate-400">
+                      <div className="px-3 py-2 text-center text-xs text-muted-foreground">
                         Showing first 120 of {filteredOptions.length} — type to narrow
                       </div>
                     )}
@@ -409,10 +409,10 @@ export function SearchableSelect({
               zIndex: 50,
             }}
             onKeyDown={handleKeyDown}
-            className="rounded-lg border border-slate-200 bg-white shadow-lg ring-1 ring-black/5"
+            className="rounded-lg border border-border bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
           >
-            <div className="flex items-center gap-2 border-b border-slate-100 px-2.5 py-2">
-              <SearchIcon className="size-4 shrink-0 text-slate-400" />
+            <div className="flex items-center gap-2 border-b border-border px-2.5 py-2">
+              <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -422,7 +422,7 @@ export function SearchableSelect({
                   setHighlightedIndex(0);
                 }}
                 placeholder={searchPlaceholder}
-                className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
               />
               {query && (
                 <button
@@ -432,7 +432,7 @@ export function SearchableSelect({
                     setHighlightedIndex(0);
                     searchInputRef.current?.focus();
                   }}
-                  className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                 >
                   <XIcon className="size-3.5" />
                 </button>
@@ -444,7 +444,7 @@ export function SearchableSelect({
               className="max-h-60 overflow-y-auto p-1"
             >
               {filteredOptions.length === 0 ? (
-                <div className="px-3 py-4 text-center text-xs text-slate-500">
+                <div className="px-3 py-4 text-center text-xs text-muted-foreground">
                   {emptyMessage}
                 </div>
               ) : (
@@ -464,8 +464,8 @@ export function SearchableSelect({
                         onClick={() => selectOption(opt)}
                         className={cn(
                           "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors",
-                          isHighlighted && "bg-slate-100 text-slate-900",
-                          isSelected && "font-medium text-sky-700",
+                          isHighlighted && "bg-accent text-accent-foreground",
+                          isSelected && "font-medium text-primary",
                           opt.disabled && "cursor-not-allowed opacity-50"
                         )}
                       >
@@ -480,14 +480,14 @@ export function SearchableSelect({
                             </Badge>
                           )}
                           {isSelected && (
-                            <CheckIcon className="size-4 shrink-0 text-sky-600" />
+                            <CheckIcon className="size-4 shrink-0 text-primary" />
                           )}
                         </span>
                       </button>
                     );
                   })}
                   {filteredOptions.length > 120 && (
-                    <div className="px-2.5 py-1.5 text-center text-[11px] text-slate-400">
+                    <div className="px-2.5 py-1.5 text-center text-[11px] text-muted-foreground">
                       Showing first 120 of {filteredOptions.length} — type to narrow
                     </div>
                   )}
