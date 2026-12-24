@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { getSessionUser } from "@/lib/auth";
+import { VoucherFormSkeleton } from "@/components/RouteLoadingSkeletons";
 import {
   getCachedAccounts,
   getCachedItemsForBilling,
@@ -10,7 +10,6 @@ import {
 import { NewPurchaseClient, type NewPurchaseInitialData } from "./NewPurchaseClient";
 
 async function NewPurchaseLoader() {
-  await connection();
   const session = await getSessionUser();
 
   if (!session?.tenantId) {
@@ -41,7 +40,7 @@ async function NewPurchaseLoader() {
 
 export default function NewPurchasePage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading purchase screen...</div>}>
+    <Suspense fallback={<VoucherFormSkeleton />}>
       <NewPurchaseLoader />
     </Suspense>
   );

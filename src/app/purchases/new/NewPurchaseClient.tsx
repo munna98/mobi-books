@@ -512,6 +512,12 @@ export function NewPurchaseClient({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
+    if (!supplierId) {
+      const msg = "Please select a supplier (or choose Walk-in Seller).";
+      setError(msg);
+      toast.error("Supplier required", msg);
+      return;
+    }
     setSubmitting(true);
     try {
       const url = editingVoucherNumber
@@ -667,89 +673,91 @@ export function NewPurchaseClient({
         </div>
       )}
 
-      <Card>
-        <CardContent className="pt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <Label>Date</Label>
-            <Input
-              type="date"
-              className="h-10"
-              value={voucherDate}
-              onChange={(e) => setVoucherDate(e.target.value)}
-              required
-            />
-          </div>
-          <div className="md:col-span-2">
-            <Label>Buying From</Label>
-            <div className="flex gap-2 items-center">
-              <div className="flex-1 min-w-0">
-                <SearchableSelect
-                  className="h-10"
-                  value={sourceId}
-                  onValueChange={(val) => {
-                    setError(null);
-                    setSuccessMsg(null);
-                    setSourceId(val);
-                  }}
-                  placeholder="-- Select Supplier or Walk-in Seller --"
-                  searchPlaceholder="Search supplier or type 'walk-in'..."
-                  options={[
-                    {
-                      value: "__walkin__",
-                      label: "Walk-in Seller (Old Phone + KYC)",
-                      keywords: "walkin walk-in customer old phone used kyc",
-                    },
-                    ...suppliers.map((s) => ({
-                      value: s.id,
-                      label: s.name,
-                      keywords: `${s.name} supplier dealer`,
-                    })),
-                  ]}
-                />
-              </div>
-              <QuickCreatePartyModal
-                partyType="SUPPLIER"
-                buttonLabel="New Supplier"
-                onCreated={(party) => {
-                  setSuppliers((prev) =>
-                    [...prev, party].sort((a, b) => a.name.localeCompare(b.name))
-                  );
-                  setError(null);
-                  setSuccessMsg(null);
-                  setSourceId(party.id);
-                }}
+      <form
+        onSubmit={isWalkIn ? submitWalkInUsed : submitSupplierPurchase}
+        className="space-y-4"
+      >
+        <Card>
+          <CardContent className="pt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <Label>Date</Label>
+              <Input
+                type="date"
+                className="h-10"
+                value={voucherDate}
+                onChange={(e) => setVoucherDate(e.target.value)}
+                required
               />
             </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {!sourceId && (
-        <Card className="border-dashed">
-          <CardContent className="py-8 text-center space-y-3">
-            <p className="text-sm text-slate-600">
-              Select a <strong>Supplier / Dealer</strong> above for GST stock bills, or start a walk-in old phone buy:
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setSourceId("__walkin__")}
-            >
-              Buy Old Phone from Walk-in Seller
-            </Button>
+            <div className="md:col-span-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label>Buying From</Label>
+                {!editingVoucherNumber && (
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-sky-700 hover:underline"
+                    onClick={() => {
+                      setError(null);
+                      setSuccessMsg(null);
+                      setSourceId(isWalkIn ? "" : "__walkin__");
+                    }}
+                  >
+                    {isWalkIn ? "← Switch to Supplier" : "Walk-in Seller (Old Phone)?"}
+                  </button>
+                )}
+              </div>
+              <div className="flex gap-2 items-center">
+                <div className="flex-1 min-w-0">
+                  <SearchableSelect
+                    className="h-10"
+                    value={sourceId}
+                    onValueChange={(val) => {
+                      setError(null);
+                      setSuccessMsg(null);
+                      setSourceId(val);
+                    }}
+                    placeholder="-- Select Supplier or Walk-in Seller --"
+                    searchPlaceholder="Search supplier or type 'walk-in'..."
+                    required
+                    options={[
+                      {
+                        value: "__walkin__",
+                        label: "Walk-in Seller (Old Phone + KYC)",
+                        keywords: "walkin walk-in customer old phone used kyc",
+                      },
+                      ...suppliers.map((s) => ({
+                        value: s.id,
+                        label: s.name,
+                        keywords: `${s.name} supplier dealer`,
+                      })),
+                    ]}
+                  />
+                </div>
+                <QuickCreatePartyModal
+                  partyType="SUPPLIER"
+                  buttonLabel="New Supplier"
+                  onCreated={(party) => {
+                    setSuppliers((prev) =>
+                      [...prev, party].sort((a, b) => a.name.localeCompare(b.name))
+                    );
+                    setError(null);
+                    setSuccessMsg(null);
+                    setSourceId(party.id);
+                  }}
+                />
+              </div>
+            </div>
           </CardContent>
         </Card>
-      )}
 
-      {supplierId && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              Supplier / Dealer Purchase (Normal GST for New; 0% ITC for Used)
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={submitSupplierPurchase} className="space-y-4">
+        {!isWalkIn && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">
+                Supplier / Dealer Purchase (Normal GST for New; 0% ITC for Used)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <Label>Payment Mode</Label>
@@ -1057,24 +1065,22 @@ export function NewPurchaseClient({
                       : "Save Supplier Purchase"}
                 </Button>
               </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+            </CardContent>
+          </Card>
+        )}
 
-      {isWalkIn && (
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">
-              Walk-in / Lot Used Phone Purchase (No Input GST)
-            </CardTitle>
-            <span className="text-sm font-bold text-emerald-700 tabular-nums">
-              Total: ₹{walkInTotal.toFixed(2)} ({walkInPhones.length} phone
-              {walkInPhones.length > 1 ? "s" : ""})
-            </span>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={submitWalkInUsed} className="space-y-4">
+        {isWalkIn && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="text-base">
+                Walk-in / Lot Used Phone Purchase (No Input GST)
+              </CardTitle>
+              <span className="text-sm font-bold text-emerald-700 tabular-nums">
+                Total: ₹{walkInTotal.toFixed(2)} ({walkInPhones.length} phone
+                {walkInPhones.length > 1 ? "s" : ""})
+              </span>
+            </CardHeader>
+            <CardContent className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <Label>Paid From (Cash / Bank)</Label>
@@ -1323,10 +1329,10 @@ export function NewPurchaseClient({
                     ? "Update Used Phone Purchase"
                     : "Post Used Phone Purchase"}
               </Button>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+            </CardContent>
+          </Card>
+        )}
+      </form>
     </div>
   );
 }
