@@ -82,7 +82,6 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: "Returns & Books",
     items: [
-      { href: "/vouchers", label: "Find / Edit Voucher", icon: Receipt },
       { href: "/vouchers/credit-note", label: "Customer Return", icon: Undo2 },
       { href: "/vouchers/debit-note", label: "Return to Supplier", icon: Undo2, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/vouchers/contra", label: "Cash ↔ Bank", icon: ArrowLeftRight, roles: ["OWNER", "ACCOUNTANT"] },
@@ -158,7 +157,6 @@ const TOP_DROPDOWNS: TopDropdownConfig[] = [
     items: [
       { href: "/vouchers/receipt", label: "Money In", icon: ArrowDownLeft, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
       { href: "/vouchers/payment", label: "Money Out", icon: ArrowUpRight, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
-      { href: "/vouchers", label: "Find / Edit Voucher", icon: Receipt },
       { href: "/vouchers/credit-note", label: "Customer Return", icon: Undo2 },
       { href: "/vouchers/debit-note", label: "Return to Supplier", icon: Undo2, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/vouchers/contra", label: "Cash ↔ Bank", icon: ArrowLeftRight, roles: ["OWNER", "ACCOUNTANT"] },
