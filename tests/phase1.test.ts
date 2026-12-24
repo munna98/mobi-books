@@ -182,6 +182,10 @@ test("4. Balanced Journal, Contra, Receipt, and Payment post & Trial Balance net
 
 test("5. Posted vouchers and ledger entries are immutable (UPDATE/DELETE rejected by DB)", async () => {
   const anyVoucher = await prisma.voucher.findFirstOrThrow();
+  await prisma.voucher.update({
+    where: { id: anyVoucher.id },
+    data: { taxPostedAt: new Date() },
+  });
 
   await assert.rejects(
     async () =>

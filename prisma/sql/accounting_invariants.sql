@@ -33,7 +33,12 @@ DECLARE
   v_credit BIGINT;
   v_count INT;
 BEGIN
-  IF TG_TABLE_NAME = 'vouchers' THEN
+  IF TG_OP = 'DELETE' THEN
+    v_id := OLD."voucherId";
+    IF NOT EXISTS (SELECT 1 FROM vouchers WHERE id = v_id) THEN
+      RETURN NULL;
+    END IF;
+  ELSIF TG_TABLE_NAME = 'vouchers' THEN
     v_id := NEW.id;
   ELSE
     v_id := NEW."voucherId";
@@ -69,15 +74,41 @@ CREATE CONSTRAINT TRIGGER trg_vouchers_balanced
 
 DROP TRIGGER IF EXISTS trg_ledger_entries_balanced ON ledger_entries;
 CREATE CONSTRAINT TRIGGER trg_ledger_entries_balanced
-  AFTER INSERT ON ledger_entries
+  AFTER INSERT OR UPDATE OR DELETE ON ledger_entries
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW
   EXECUTE FUNCTION check_voucher_balanced();
 
--- Enforce immutability of posted vouchers, ledger entries, and bill allocations
+-- Enforce immutability of tax-posted vouchers, ledger entries, and bill allocations
+-- Unposted vouchers (taxPostedAt IS NULL) may be edited or deleted.
 CREATE OR REPLACE FUNCTION prevent_posted_voucher_mutation() RETURNS TRIGGER AS $$
+DECLARE
+  v_is_posted BOOLEAN := FALSE;
 BEGIN
-  RAISE EXCEPTION 'Posted vouchers, ledger entries, and bill allocations are immutable and cannot be edited or deleted (table: %)', TG_TABLE_NAME;
+  IF TG_TABLE_NAME = 'vouchers' THEN
+    v_is_posted := (OLD."taxPostedAt" IS NOT NULL);
+  ELSIF TG_TABLE_NAME = 'ledger_entries' THEN
+    SELECT ("taxPostedAt" IS NOT NULL)
+      INTO v_is_posted
+      FROM vouchers
+     WHERE id = OLD."voucherId";
+  ELSIF TG_TABLE_NAME = 'bill_allocations' THEN
+    SELECT EXISTS (
+      SELECT 1
+        FROM vouchers
+       WHERE id IN (OLD."sourceVoucherId", OLD."targetVoucherId")
+         AND "taxPostedAt" IS NOT NULL
+    ) INTO v_is_posted;
+  END IF;
+
+  IF COALESCE(v_is_posted, FALSE) THEN
+    RAISE EXCEPTION 'Posted vouchers, ledger entries, and bill allocations are immutable and cannot be edited or deleted (table: %)', TG_TABLE_NAME;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
