@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { formatEnumLabel } from "@/lib/utils";
 import { VoucherNav, VOUCHER_NAV_ITEMS } from "@/components/VoucherNav";
@@ -522,11 +523,38 @@ export default function VoucherDetailPage() {
       )}
 
       {loading ? (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-slate-500">
-            Loading voucher...
-          </CardContent>
-        </Card>
+        <div className="space-y-4" aria-busy="true" aria-label="Loading voucher">
+          <Card>
+            <CardContent className="pt-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="h-5 w-24 rounded-full" />
+                  <Skeleton className="h-5 w-32 rounded-full" />
+                </div>
+                <div className="flex gap-2">
+                  <Skeleton className="h-8 w-28 rounded-md" />
+                  <Skeleton className="h-8 w-32 rounded-md" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="space-y-1.5">
+                    <Skeleton className="h-3 w-16" />
+                    <Skeleton className="h-5 w-28" />
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-5 space-y-3">
+              <Skeleton className="h-5 w-36" />
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-9 w-full rounded-md" />
+              ))}
+            </CardContent>
+          </Card>
+        </div>
       ) : !voucher ? (
         <Card>
           <CardContent className="py-10 text-center space-y-3">

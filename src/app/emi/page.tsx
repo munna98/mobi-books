@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getCachedAccounts } from "@/lib/cached-queries";
 import { serializeBigInts } from "@/lib/serialize";
 import { EmiClient, type EmiInitialData } from "./EmiClient";
+import { TablePageSkeleton } from "@/components/RouteLoadingSkeletons";
 
 async function EmiLoader() {
   await connection();
@@ -38,7 +39,7 @@ async function EmiLoader() {
 
 export default function EmiSettlementPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading EMI payouts...</div>}>
+    <Suspense fallback={<TablePageSkeleton />}>
       <EmiLoader />
     </Suspense>
   );

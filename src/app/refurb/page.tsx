@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getCachedAccounts, getCachedItemsFull } from "@/lib/cached-queries";
 import { serializeBigInts } from "@/lib/serialize";
 import { RefurbClient, type RefurbInitialData } from "./RefurbClient";
+import { TablePageSkeleton } from "@/components/RouteLoadingSkeletons";
 
 async function RefurbLoader() {
   await connection();
@@ -50,7 +51,7 @@ async function RefurbLoader() {
 
 export default function RefurbPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading refurbishments...</div>}>
+    <Suspense fallback={<TablePageSkeleton />}>
       <RefurbLoader />
     </Suspense>
   );

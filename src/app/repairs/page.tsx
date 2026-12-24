@@ -9,6 +9,7 @@ import {
 } from "@/lib/cached-queries";
 import { serializeBigInts } from "@/lib/serialize";
 import { RepairsClient, type RepairsInitialData } from "./RepairsClient";
+import { TablePageSkeleton } from "@/components/RouteLoadingSkeletons";
 
 async function RepairsLoader() {
   await connection();
@@ -51,7 +52,7 @@ async function RepairsLoader() {
 
 export default function RepairsPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading repair jobs...</div>}>
+    <Suspense fallback={<TablePageSkeleton />}>
       <RepairsLoader />
     </Suspense>
   );

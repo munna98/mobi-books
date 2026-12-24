@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatEnumLabel } from "@/lib/utils";
 import { VoucherNav, VOUCHER_NAV_ITEMS } from "@/components/VoucherNav";
 import {
@@ -166,11 +167,13 @@ export default function VouchersLookupPage() {
             </TableHeader>
             <TableBody>
               {loading && vouchers.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="text-center py-6 text-slate-500">
-                    Loading vouchers...
-                  </TableCell>
-                </TableRow>
+                Array.from({ length: 6 }).map((_, i) => (
+                  <TableRow key={i}>
+                    <TableCell colSpan={7}>
+                      <Skeleton className="h-8 w-full rounded-md" />
+                    </TableCell>
+                  </TableRow>
+                ))
               ) : vouchers.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className="text-center py-6 text-slate-500">

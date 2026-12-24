@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Plus, Search, Trash2, CheckCircle2 } from "lucide-react";
 import { CameraImeiScanner } from "@/components/CameraImeiScanner";
@@ -612,7 +613,10 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
             <CameraImeiScanner onDetected={(code) => setImeiQuery(code)} />
           </div>
           {inStockPhonesLoading && imeiQuery.trim().length >= 3 && (
-            <div className="text-xs text-sky-700 pt-1">Loading in-stock IMEIs...</div>
+            <div className="flex flex-wrap gap-2 pt-1" aria-busy="true" aria-label="Loading in-stock IMEIs">
+              <Skeleton className="h-12 w-44 rounded-lg" />
+              <Skeleton className="h-12 w-44 rounded-lg" />
+            </div>
           )}
           {matchingQuickPhones.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-1">

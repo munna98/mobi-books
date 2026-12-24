@@ -12,6 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { ShopSnapshotSkeleton } from "@/components/RouteLoadingSkeletons";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -482,11 +483,7 @@ export default function HomePage() {
       </div>
 
       {/* Live Snapshot */}
-      <Suspense
-        fallback={
-          <div className="text-sm text-muted-foreground">Loading shop snapshot...</div>
-        }
-      >
+      <Suspense fallback={<ShopSnapshotSkeleton />}>
         <ShopSnapshot />
       </Suspense>
 

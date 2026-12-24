@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getCachedPartiesFull } from "@/lib/cached-queries";
 import { PartiesClient } from "./PartiesClient";
+import { TablePageSkeleton } from "@/components/RouteLoadingSkeletons";
 
 async function PartiesLoader() {
   await connection();
@@ -16,7 +17,7 @@ async function PartiesLoader() {
 
 export default function PartiesPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading parties...</div>}>
+    <Suspense fallback={<TablePageSkeleton />}>
       <PartiesLoader />
     </Suspense>
   );

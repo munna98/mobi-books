@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getCachedAccounts } from "@/lib/cached-queries";
 import { AccountsClient } from "./AccountsClient";
+import { TablePageSkeleton } from "@/components/RouteLoadingSkeletons";
 
 async function AccountsLoader() {
   await connection();
@@ -16,7 +17,7 @@ async function AccountsLoader() {
 
 export default function AccountsPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading accounts...</div>}>
+    <Suspense fallback={<TablePageSkeleton />}>
       <AccountsLoader />
     </Suspense>
   );

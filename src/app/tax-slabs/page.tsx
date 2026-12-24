@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getCachedTaxSlabs } from "@/lib/cached-queries";
 import { TaxSlabsClient } from "./TaxSlabsClient";
+import { TablePageSkeleton } from "@/components/RouteLoadingSkeletons";
 
 async function TaxSlabsLoader() {
   await connection();
@@ -16,7 +17,7 @@ async function TaxSlabsLoader() {
 
 export default function TaxSlabsPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading tax slabs...</div>}>
+    <Suspense fallback={<TablePageSkeleton />}>
       <TaxSlabsLoader />
     </Suspense>
   );

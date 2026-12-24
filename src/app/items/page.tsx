@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getCachedItemsFull, getCachedTaxSlabs } from "@/lib/cached-queries";
 import { ItemsClient } from "./ItemsClient";
+import { TablePageSkeleton } from "@/components/RouteLoadingSkeletons";
 
 async function ItemsLoader() {
   await connection();
@@ -19,7 +20,7 @@ async function ItemsLoader() {
 
 export default function ItemsPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading products...</div>}>
+    <Suspense fallback={<TablePageSkeleton />}>
       <ItemsLoader />
     </Suspense>
   );
