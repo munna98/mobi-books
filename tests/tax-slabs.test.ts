@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
+import { assertSafeTestDatabase } from "./test-db-guard";
 import { seedChartOfAccounts, seedTaxSlabs } from "../prisma/seed";
 import { postSupplierPurchase } from "../src/lib/purchase-engine";
 import { postSalesInvoice } from "../src/lib/sales-engine";
 
+assertSafeTestDatabase();
 const prisma = new PrismaClient();
 
 async function resetDb() {

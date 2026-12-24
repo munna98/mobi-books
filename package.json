@@ -9,12 +9,13 @@
     "lint": "eslint",
     "db:invariants": "prisma db execute --file prisma/sql/accounting_invariants.sql --schema prisma/schema.prisma",
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
-    "test:phase1": "tsx --env-file=.env --test tests/phase1.test.ts",
-    "test:phase2": "tsx --env-file=.env --test tests/phase2.test.ts",
-    "test:phase3": "tsx --env-file=.env --test tests/phase3.test.ts",
-    "test:phase4": "tsx --env-file=.env --test tests/phase4.test.ts",
-    "test:phase5": "tsx --env-file=.env --test tests/phase5.test.ts",
-    "test:phase6": "tsx --env-file=.env --test tests/phase6.test.ts"
+    "db:backup": "tsx --env-file=.env scripts/auto-backup.ts",
+    "test:phase1": "tsx --env-file=.env.test --test tests/phase1.test.ts",
+    "test:phase2": "tsx --env-file=.env.test --test tests/phase2.test.ts",
+    "test:phase3": "tsx --env-file=.env.test --test tests/phase3.test.ts",
+    "test:phase4": "tsx --env-file=.env.test --test tests/phase4.test.ts",
+    "test:phase5": "tsx --env-file=.env.test --test tests/phase5.test.ts",
+    "test:phase6": "tsx --env-file=.env.test --test tests/phase6.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

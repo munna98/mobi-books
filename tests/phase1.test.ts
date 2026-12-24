@@ -1,12 +1,13 @@
-import "dotenv/config";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
+import { assertSafeTestDatabase } from "./test-db-guard";
 import { seedChartOfAccounts } from "../prisma/seed";
 import { postVoucher } from "../src/lib/voucher-engine";
 import { getTrialBalance, getDayBook, getLedgerStatement } from "../src/lib/accounting-reports";
 import { rupeesToPaise } from "../src/lib/money";
 
+assertSafeTestDatabase();
 const prisma = new PrismaClient();
 let tenantId = "";
 

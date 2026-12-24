@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
+import { assertSafeTestDatabase } from "./test-db-guard";
 import { seedTenantDefaults } from "../src/lib/tenant";
 import { postSupplierPurchase } from "../src/lib/purchase-engine";
 import { postSalesInvoice } from "../src/lib/sales-engine";
 import { getTrialBalance } from "../src/lib/accounting-reports";
 import { getStockReport } from "../src/lib/business-reports";
 
+assertSafeTestDatabase();
 const prisma = new PrismaClient();
 
 test("Multi-tenancy: Mobi Home and Client B have isolated books, voucher sequences, and IMEI stock", async () => {
