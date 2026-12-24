@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VoucherNav } from "@/components/VoucherNav";
 import { Button } from "@/components/ui/button";
@@ -70,6 +70,9 @@ export function NewPurchaseClient({
   initialData?: NewPurchaseInitialData;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const editParam = searchParams.get("edit");
+  const wasEditingRef = useRef(false);
   const [editingVoucherNumber, setEditingVoucherNumber] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>(initialData?.items ?? []);
   const [suppliers, setSuppliers] = useState<Party[]>(initialData?.suppliers ?? []);
@@ -130,10 +133,49 @@ export function NewPurchaseClient({
     initialData?.isGstRegistered ?? true
   );
 
+  function resetToNewPurchase(availableItems: Item[] = items) {
+    setEditingVoucherNumber(null);
+    setVoucherDate(new Date().toISOString().slice(0, 10));
+    setSourceId("");
+    setPaymentMode("CREDIT");
+    setReferenceNo("");
+    setLines([{ itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "", color: "" }]);
+    setShowBulkSupplier(false);
+    setBulkItemMasterId("");
+    setBulkUnitPrice("");
+    setBulkImeisText("");
+    const firstUsed = availableItems.find((i) => i.itemType === "USED_PHONE");
+    setWalkInPhones([
+      {
+        itemMasterId: firstUsed?.id ?? "",
+        imei: "",
+        color: "",
+        purchaseCostRupees: "",
+        conditionNotes: "",
+      },
+    ]);
+    setSellerName("");
+    setSellerPhone("");
+    setIdProofType("Aadhaar");
+    setIdProofNumber("");
+    setSellerAddress("");
+    setDeclarationSigned(false);
+    setError(null);
+    setSuccessMsg(null);
+  }
+
   useEffect(() => {
-    const editParam = new URLSearchParams(window.location.search).get("edit");
+    const wasEditing = wasEditingRef.current;
+    wasEditingRef.current = Boolean(editParam);
+
     if (!editParam) {
-      queueMicrotask(() => setVoucherDate(new Date().toISOString().slice(0, 10)));
+      queueMicrotask(() => {
+        if (wasEditing) {
+          resetToNewPurchase();
+        } else {
+          setVoucherDate(new Date().toISOString().slice(0, 10));
+        }
+      });
     }
     if (initialData) {
       if (!editParam) return;
@@ -356,7 +398,8 @@ export function NewPurchaseClient({
         }
       }
     });
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editParam]);
 
   const supplierItems = items.filter(
     (i) =>
@@ -572,11 +615,19 @@ export function NewPurchaseClient({
             {editingVoucherNumber ? `Edit Purchase ${editingVoucherNumber}` : "Buy Stock"}
           </h1>
           {editingVoucherNumber && (
-            <Link href={`/vouchers/${encodeURIComponent(editingVoucherNumber)}`}>
-              <Button type="button" variant="outline" size="sm">
-                Cancel Edit
-              </Button>
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link href="/purchases/new">
+                <Button type="button" variant="secondary" size="sm">
+                  <Plus className="w-3.5 h-3.5 mr-1" />
+                  New Purchase
+                </Button>
+              </Link>
+              <Link href={`/vouchers/${encodeURIComponent(editingVoucherNumber)}`}>
+                <Button type="button" variant="outline" size="sm">
+                  Cancel Edit
+                </Button>
+              </Link>
+            </div>
           )}
         </div>
         {isWalkIn ? (
