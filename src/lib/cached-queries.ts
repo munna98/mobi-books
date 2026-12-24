@@ -61,6 +61,47 @@ export async function getCachedItemsForBilling(tenantId: string) {
   }));
 }
 
+export async function getCachedInStockPhonesForBilling(tenantId: string) {
+  "use cache";
+  cacheTag(`items:${tenantId}`);
+  cacheLife("minutes");
+  const rawUnits = await prisma.phoneUnit.findMany({
+    where: { tenantId, status: "IN_STOCK" },
+    select: {
+      id: true,
+      imei: true,
+      color: true,
+      itemMasterId: true,
+      itemType: true,
+      purchaseCostPaise: true,
+      refurbCostPaise: true,
+      itemMaster: {
+        select: {
+          name: true,
+          defaultSalePaise: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return rawUnits.map((u) => ({
+    id: u.id,
+    imei: u.imei,
+    color: u.color,
+    itemMasterId: u.itemMasterId,
+    itemType: u.itemType,
+    purchaseCostPaise: u.purchaseCostPaise.toString(),
+    refurbCostPaise: u.refurbCostPaise.toString(),
+    itemMaster: {
+      name: u.itemMaster.name,
+      defaultSalePaise:
+        u.itemMaster.defaultSalePaise !== null
+          ? u.itemMaster.defaultSalePaise.toString()
+          : null,
+    },
+  }));
+}
+
 export async function getCachedItemsFull(tenantId: string) {
   "use cache";
   cacheTag(`items:${tenantId}`);

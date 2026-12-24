@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import {
   getCachedAccounts,
+  getCachedInStockPhonesForBilling,
   getCachedItemsForBilling,
   getCachedPartiesForBilling,
   getCachedTenantConfig,
@@ -19,27 +19,9 @@ async function NewSaleLoader() {
   }
 
   const tid = session.tenantId;
-  const [items, rawUnits, parties, accounts, tenantConfig] = await Promise.all([
+  const [items, inStockPhones, parties, accounts, tenantConfig] = await Promise.all([
     getCachedItemsForBilling(tid),
-    prisma.phoneUnit.findMany({
-      where: { tenantId: tid, status: "IN_STOCK" },
-      select: {
-        id: true,
-        imei: true,
-        color: true,
-        itemMasterId: true,
-        itemType: true,
-        purchaseCostPaise: true,
-        refurbCostPaise: true,
-        itemMaster: {
-          select: {
-            name: true,
-            defaultSalePaise: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
+    getCachedInStockPhonesForBilling(tid),
     getCachedPartiesForBilling(tid),
     getCachedAccounts(tid),
     getCachedTenantConfig(tid),
@@ -47,22 +29,7 @@ async function NewSaleLoader() {
 
   const initialData: NewSaleInitialData = {
     items,
-    inStockPhones: rawUnits.map((u) => ({
-      id: u.id,
-      imei: u.imei,
-      color: u.color,
-      itemMasterId: u.itemMasterId,
-      itemType: u.itemType,
-      purchaseCostPaise: u.purchaseCostPaise.toString(),
-      refurbCostPaise: u.refurbCostPaise.toString(),
-      itemMaster: {
-        name: u.itemMaster.name,
-        defaultSalePaise:
-          u.itemMaster.defaultSalePaise !== null
-            ? u.itemMaster.defaultSalePaise.toString()
-            : null,
-      },
-    })),
+    inStockPhones,
     customers: parties.filter(
       (p) => p.partyType === "CUSTOMER" || p.partyType === "CUSTOMER_SUPPLIER"
     ),

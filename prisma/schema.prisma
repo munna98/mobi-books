@@ -375,6 +375,8 @@ model PhoneUnit {
   @@index([tenantId, status, createdAt])
   @@index([tenantId, itemType, status])
   @@index([itemMasterId])
+  @@index([purchaseVoucherId])
+  @@index([saleVoucherId])
   @@map("phone_units")
 }
 
