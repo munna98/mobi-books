@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { formatEnumLabel } from "@/lib/utils";
-import { VoucherNav } from "@/components/VoucherNav";
+import { VoucherNav, VOUCHER_NAV_ITEMS } from "@/components/VoucherNav";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { toast } from "@/components/ui/toaster";
 import {
@@ -139,7 +139,6 @@ export default function VoucherDetailPage() {
 
   const [voucher, setVoucher] = useState<VoucherDetail | null>(null);
   const [navigation, setNavigation] = useState<VoucherNavigation | null>(null);
-  const [navScope, setNavScope] = useState<"type" | "all">("type");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -367,10 +366,11 @@ export default function VoucherDetailPage() {
     router.push(`/vouchers/${encodeURIComponent(target)}`);
   }
 
-  const prevTarget =
-    navScope === "type" ? navigation?.prevByType ?? null : navigation?.prevAll ?? null;
-  const nextTarget =
-    navScope === "type" ? navigation?.nextByType ?? null : navigation?.nextAll ?? null;
+  const prevTarget = navigation?.prevByType ?? null;
+  const nextTarget = navigation?.nextByType ?? null;
+  const currentTypeItem = voucher
+    ? VOUCHER_NAV_ITEMS.find((i) => i.type === voucher.voucherType) ?? null
+    : null;
 
   useEffect(() => {
     if (prevTarget) {
@@ -421,9 +421,16 @@ export default function VoucherDetailPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <Link href="/vouchers">
+          <Link
+            href={
+              voucher
+                ? `/vouchers?type=${encodeURIComponent(voucher.voucherType)}`
+                : "/vouchers"
+            }
+          >
             <Button type="button" variant="outline" size="sm" className="gap-1">
-              <ArrowLeft className="w-4 h-4" /> All Vouchers
+              <ArrowLeft className="w-4 h-4" />{" "}
+              {currentTypeItem ? `All ${currentTypeItem.label}` : "All Vouchers"}
             </Button>
           </Link>
           <div>
@@ -436,34 +443,6 @@ export default function VoucherDetailPage() {
         <div className="flex flex-wrap items-center gap-2">
           {voucher && (
             <div className="flex items-center gap-1.5">
-              <div
-                className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs"
-                title="Choose whether Prev/Next steps within the same voucher type or all vouchers"
-              >
-                <button
-                  type="button"
-                  onClick={() => setNavScope("type")}
-                  className={`rounded px-2 py-1 font-medium transition-colors ${
-                    navScope === "type"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  Same Type
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNavScope("all")}
-                  className={`rounded px-2 py-1 font-medium transition-colors ${
-                    navScope === "all"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  All
-                </button>
-              </div>
-
               <Button
                 type="button"
                 variant="outline"
