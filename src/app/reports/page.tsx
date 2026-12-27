@@ -1,4 +1,8 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
+import { getSessionUser } from "@/lib/auth";
+import { getCachedTenantConfig } from "@/lib/cached-queries";
 import {
   ArrowRight,
   BarChart3,
@@ -70,15 +74,19 @@ const REPORT_CARDS = [
   },
 ];
 
-export default function ReportsHubPage() {
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Reports</h1>
-      </div>
+async function ReportsHubContent() {
+  await connection();
+  const session = await getSessionUser();
+  const isGstRegistered = session?.tenantId
+    ? (await getCachedTenantConfig(session.tenantId)).isGstRegistered
+    : true;
+  const visibleCards = REPORT_CARDS.filter(
+    (card) => isGstRegistered || card.href !== "/reports/gst"
+  );
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {REPORT_CARDS.map((report) => {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {visibleCards.map((report) => {
           const Icon = report.icon;
           return (
             <Link key={report.href} href={report.href} className="block group">
@@ -100,7 +108,28 @@ export default function ReportsHubPage() {
             </Link>
           );
         })}
+    </div>
+  );
+}
+
+export default function ReportsHubPage() {
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Reports</h1>
       </div>
+
+      <Suspense
+        fallback={
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-36 rounded-xl bg-muted/50 animate-pulse" />
+            ))}
+          </div>
+        }
+      >
+        <ReportsHubContent />
+      </Suspense>
     </div>
   );
 }

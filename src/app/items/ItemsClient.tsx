@@ -139,9 +139,11 @@ function fmtRupees(paiseStr: string | null): string {
 export function ItemsClient({
   initialItems,
   initialSlabs,
+  isGstRegistered = true,
 }: {
   initialItems?: Item[];
   initialSlabs?: TaxSlabOption[];
+  isGstRegistered?: boolean;
 }) {
   const [items, setItems] = useState<Item[]>(initialItems ?? []);
   const [slabs, setSlabs] = useState<TaxSlabOption[]>(initialSlabs ?? []);
@@ -608,29 +610,33 @@ export function ItemsClient({
                   />
                 </div>
               )}
-              <div>
-                <Label htmlFor="hsn">{cfg.codeLabel}</Label>
-                <Input
-                  id="hsn"
-                  value={hsnSacCode}
-                  onChange={(e) => setHsnSacCode(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="tax-slab">Tax Slab</Label>
-                <SearchableSelect
-                  id="tax-slab"
-                  value={taxSlabId}
-                  onValueChange={(v) => setTaxSlabId(v)}
-                  options={slabs.map((s) => ({
-                    value: s.id,
-                    label: s.name,
-                  }))}
-                  clearable={false}
-                  minDropdownWidth={260}
-                  searchPlaceholder="Search tax slab..."
-                />
-              </div>
+              {isGstRegistered && (
+                <>
+                  <div>
+                    <Label htmlFor="hsn">{cfg.codeLabel}</Label>
+                    <Input
+                      id="hsn"
+                      value={hsnSacCode}
+                      onChange={(e) => setHsnSacCode(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="tax-slab">Tax Slab</Label>
+                    <SearchableSelect
+                      id="tax-slab"
+                      value={taxSlabId}
+                      onValueChange={(v) => setTaxSlabId(v)}
+                      options={slabs.map((s) => ({
+                        value: s.id,
+                        label: s.name,
+                      }))}
+                      clearable={false}
+                      minDropdownWidth={260}
+                      searchPlaceholder="Search tax slab..."
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
             {activeType === "NEW_PHONE" && (
@@ -692,7 +698,7 @@ export function ItemsClient({
                 <TableHead>Name</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Brand / Model / SKU</TableHead>
-                <TableHead>Tax Slab</TableHead>
+                {isGstRegistered && <TableHead>Tax Slab</TableHead>}
                 <TableHead className="text-right">Default Price</TableHead>
                 <TableHead className="text-right">In Stock</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -775,33 +781,35 @@ export function ItemsClient({
                         meta || "—"
                       )}
                     </TableCell>
-                    <TableCell>
-                      {isEditing ? (
-                        <SearchableSelect
-                          className="h-8 md:h-8 text-xs min-w-[140px]"
-                          value={editTaxSlabId}
-                          onValueChange={(v) => setEditTaxSlabId(v)}
-                          options={[
-                            {
-                              value: "",
-                              label: `Legacy (${(item.gstRateBps / 100).toFixed(0)}%)`,
-                            },
-                            ...slabs.map((s) => ({
-                              value: s.id,
-                              label: s.name,
-                            })),
-                          ]}
-                          minDropdownWidth={240}
-                          searchPlaceholder="Search tax slab..."
-                        />
-                      ) : item.taxSlab ? (
-                        <span className="text-xs font-medium">{item.taxSlab.name}</span>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">
-                          {(item.gstRateBps / 100).toFixed(2)}%
-                        </span>
-                      )}
-                    </TableCell>
+                    {isGstRegistered && (
+                      <TableCell>
+                        {isEditing ? (
+                          <SearchableSelect
+                            className="h-8 md:h-8 text-xs min-w-[140px]"
+                            value={editTaxSlabId}
+                            onValueChange={(v) => setEditTaxSlabId(v)}
+                            options={[
+                              {
+                                value: "",
+                                label: `Legacy (${(item.gstRateBps / 100).toFixed(0)}%)`,
+                              },
+                              ...slabs.map((s) => ({
+                                value: s.id,
+                                label: s.name,
+                              })),
+                            ]}
+                            minDropdownWidth={240}
+                            searchPlaceholder="Search tax slab..."
+                          />
+                        ) : item.taxSlab ? (
+                          <span className="text-xs font-medium">{item.taxSlab.name}</span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            {(item.gstRateBps / 100).toFixed(2)}%
+                          </span>
+                        )}
+                      </TableCell>
+                    )}
                     <TableCell className="text-right">
                       {isEditing ? (
                         <Input

@@ -141,6 +141,7 @@ export default function VoucherDetailPage() {
   const [voucher, setVoucher] = useState<VoucherDetail | null>(null);
   const [navigation, setNavigation] = useState<VoucherNavigation | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isGstRegistered, setIsGstRegistered] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [jumpNumber, setJumpNumber] = useState("");
@@ -167,6 +168,17 @@ export default function VoucherDetailPage() {
   const [phoneEdits, setPhoneEdits] = useState<
     Record<string, { color: string; conditionNotes: string }>
   >({});
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.user && typeof d.user.isGstRegistered === "boolean") {
+          setIsGstRegistered(d.user.isGstRegistered);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!voucherKey) return;
@@ -580,17 +592,18 @@ export default function VoucherDetailPage() {
                 <Badge variant="outline">
                   {formatEnumLabel(voucher.voucherType)}
                 </Badge>
-                {isPostedForTax ? (
-                  <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 gap-1">
-                    <Lock className="w-3 h-3" />
-                    Posted for Tax ({voucher.taxPostedAt?.slice(0, 10)})
-                  </Badge>
-                ) : (
-                  <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 gap-1">
-                    <Pencil className="w-3 h-3" />
-                    Not Posted (Editable)
-                  </Badge>
-                )}
+                {isGstRegistered &&
+                  (isPostedForTax ? (
+                    <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 gap-1">
+                      <Lock className="w-3 h-3" />
+                      Posted for Tax ({voucher.taxPostedAt?.slice(0, 10)})
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 gap-1">
+                      <Pencil className="w-3 h-3" />
+                      Not Posted (Editable)
+                    </Badge>
+                  ))}
                 <span className="text-xs text-muted-foreground">
                   FY {voucher.financialYear}
                 </span>
@@ -608,15 +621,17 @@ export default function VoucherDetailPage() {
                     >
                       <Pencil className="w-3.5 h-3.5" /> Edit Voucher
                     </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="gap-1.5"
-                      disabled={saving}
-                      onClick={handlePostForTax}
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5" /> Submit for Tax
-                    </Button>
+                    {isGstRegistered && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="gap-1.5"
+                        disabled={saving}
+                        onClick={handlePostForTax}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" /> Submit for Tax
+                      </Button>
+                    )}
                   </>
                 )}
               </div>
@@ -933,7 +948,7 @@ export default function VoucherDetailPage() {
                       <TableHead>Color</TableHead>
                       <TableHead className="text-right">Qty</TableHead>
                       <TableHead className="text-right">Rate</TableHead>
-                      <TableHead className="text-right">GST</TableHead>
+                      {isGstRegistered && <TableHead className="text-right">GST</TableHead>}
                       <TableHead className="text-right">Total</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -957,9 +972,11 @@ export default function VoucherDetailPage() {
                           <TableCell className="text-right">
                             {fmt(pl.unitPricePaise)}
                           </TableCell>
-                          <TableCell className="text-right">
-                            {(pl.gstRateBps / 100).toFixed(0)}%
-                          </TableCell>
+                          {isGstRegistered && (
+                            <TableCell className="text-right">
+                              {(pl.gstRateBps / 100).toFixed(0)}%
+                            </TableCell>
+                          )}
                           <TableCell className="text-right font-semibold">
                             {fmt(pl.totalPaise)}
                           </TableCell>
@@ -986,7 +1003,7 @@ export default function VoucherDetailPage() {
                       <TableHead>Color</TableHead>
                       <TableHead className="text-right">Qty</TableHead>
                       <TableHead className="text-right">Rate</TableHead>
-                      <TableHead className="text-right">GST</TableHead>
+                      {isGstRegistered && <TableHead className="text-right">GST</TableHead>}
                       <TableHead className="text-right">Total</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -1009,9 +1026,11 @@ export default function VoucherDetailPage() {
                         <TableCell className="text-right">
                           {fmt(sl.unitPricePaise)}
                         </TableCell>
-                        <TableCell className="text-right">
-                          {(sl.gstRateBps / 100).toFixed(0)}%
-                        </TableCell>
+                        {isGstRegistered && (
+                          <TableCell className="text-right">
+                            {(sl.gstRateBps / 100).toFixed(0)}%
+                          </TableCell>
+                        )}
                         <TableCell className="text-right font-semibold">
                           {fmt(sl.totalPaise)}
                         </TableCell>

@@ -44,12 +44,21 @@ export default function VouchersLookupPage() {
   const [taxFilter, setTaxFilter] = useState<"" | "UNPOSTED" | "POSTED">("");
   const [vouchers, setVouchers] = useState<VoucherListItem[]>([]);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [isGstRegistered, setIsGstRegistered] = useState(true);
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("type");
     if (t) {
       queueMicrotask(() => setTypeFilter(t));
     }
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.user && typeof d.user.isGstRegistered === "boolean") {
+          setIsGstRegistered(d.user.isGstRegistered);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -107,23 +116,24 @@ export default function VouchersLookupPage() {
                   placeholder="Search number or party..."
                 />
               </div>
-              {(
-                [
-                  { value: "", label: "All" },
-                  { value: "UNPOSTED", label: "Not Posted" },
-                  { value: "POSTED", label: "Posted for Tax" },
-                ] as const
-              ).map((opt) => (
-                <Button
-                  key={opt.label}
-                  type="button"
-                  size="sm"
-                  variant={taxFilter === opt.value ? "default" : "outline"}
-                  onClick={() => setTaxFilter(opt.value)}
-                >
-                  {opt.label}
-                </Button>
-              ))}
+              {isGstRegistered &&
+                (
+                  [
+                    { value: "", label: "All" },
+                    { value: "UNPOSTED", label: "Not Posted" },
+                    { value: "POSTED", label: "Posted for Tax" },
+                  ] as const
+                ).map((opt) => (
+                  <Button
+                    key={opt.label}
+                    type="button"
+                    size="sm"
+                    variant={taxFilter === opt.value ? "default" : "outline"}
+                    onClick={() => setTaxFilter(opt.value)}
+                  >
+                    {opt.label}
+                  </Button>
+                ))}
             </div>
           </div>
           {!typeFilter && (
@@ -160,7 +170,7 @@ export default function VouchersLookupPage() {
                 <TableHead>Date</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Party</TableHead>
-                <TableHead>Tax Status</TableHead>
+                {isGstRegistered && <TableHead>Tax Status</TableHead>}
                 <TableHead className="text-right">Total</TableHead>
                 <TableHead className="text-right">Action</TableHead>
               </TableRow>
@@ -196,17 +206,19 @@ export default function VouchersLookupPage() {
                       <Badge variant="outline">{formatEnumLabel(v.voucherType)}</Badge>
                     </TableCell>
                     <TableCell>{v.party?.name ?? "—"}</TableCell>
-                    <TableCell>
-                      {v.taxPostedAt ? (
-                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 gap-1">
-                          <Lock className="w-3 h-3" /> Posted for Tax
-                        </Badge>
-                      ) : (
-                        <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 gap-1">
-                          <Pencil className="w-3 h-3" /> Editable
-                        </Badge>
-                      )}
-                    </TableCell>
+                    {isGstRegistered && (
+                      <TableCell>
+                        {v.taxPostedAt ? (
+                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 gap-1">
+                            <Lock className="w-3 h-3" /> Posted for Tax
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 gap-1">
+                            <Pencil className="w-3 h-3" /> Editable
+                          </Badge>
+                        )}
+                      </TableCell>
+                    )}
                     <TableCell className="text-right font-semibold tabular-nums">
                       {fmt(v.totalPaise)}
                     </TableCell>

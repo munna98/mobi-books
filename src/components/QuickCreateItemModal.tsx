@@ -44,6 +44,7 @@ interface QuickCreateItemModalProps {
     gstRateBps?: number;
   }>;
   buttonLabel?: string;
+  isGstRegistered?: boolean;
   onCreated: (item: QuickCreatedItem, wasExisting?: boolean) => void;
 }
 
@@ -101,6 +102,7 @@ export function QuickCreateItemModal({
   defaultItemType,
   existingItems = [],
   buttonLabel = "New Master Product",
+  isGstRegistered = true,
   onCreated,
 }: QuickCreateItemModalProps) {
   const initialType: QuickItemType | "" =
@@ -428,44 +430,48 @@ export function QuickCreateItemModal({
                   </div>
                 )}
 
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <Label className="text-xs">HSN Code</Label>
-                    <Input
-                      className="h-9 font-mono"
-                      value={hsnSacCode}
-                      onChange={(e) => setHsnSacCode(e.target.value)}
-                      placeholder={meta.defaultHsn}
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-xs">Tax Slab</Label>
-                    {slabs.length > 0 ? (
-                      <select
-                        className="w-full h-9 rounded-md border border-input bg-background text-foreground px-2 text-xs"
-                        value={taxSlabId}
-                        onChange={(e) => setTaxSlabId(e.target.value)}
-                      >
-                        {slabs.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name} ({(s.rateBps / 100).toFixed(0)}%)
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <select
-                        className="w-full h-9 rounded-md border border-input bg-background text-foreground px-2 text-xs"
-                        value={gstRatePercent}
-                        onChange={(e) => setGstRatePercent(e.target.value)}
-                      >
-                        <option value="0">0% GST</option>
-                        <option value="5">5% GST</option>
-                        <option value="12">12% GST</option>
-                        <option value="18">18% GST</option>
-                        <option value="28">28% GST</option>
-                      </select>
-                    )}
-                  </div>
+                <div className={isGstRegistered ? "grid grid-cols-3 gap-3" : "grid grid-cols-1 gap-3"}>
+                  {isGstRegistered && (
+                    <>
+                      <div>
+                        <Label className="text-xs">HSN Code</Label>
+                        <Input
+                          className="h-9 font-mono"
+                          value={hsnSacCode}
+                          onChange={(e) => setHsnSacCode(e.target.value)}
+                          placeholder={meta.defaultHsn}
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs">Tax Slab</Label>
+                        {slabs.length > 0 ? (
+                          <select
+                            className="w-full h-9 rounded-md border border-input bg-background text-foreground px-2 text-xs"
+                            value={taxSlabId}
+                            onChange={(e) => setTaxSlabId(e.target.value)}
+                          >
+                            {slabs.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name} ({(s.rateBps / 100).toFixed(0)}%)
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <select
+                            className="w-full h-9 rounded-md border border-input bg-background text-foreground px-2 text-xs"
+                            value={gstRatePercent}
+                            onChange={(e) => setGstRatePercent(e.target.value)}
+                          >
+                            <option value="0">0% GST</option>
+                            <option value="5">5% GST</option>
+                            <option value="12">12% GST</option>
+                            <option value="18">18% GST</option>
+                            <option value="28">28% GST</option>
+                          </select>
+                        )}
+                      </div>
+                    </>
+                  )}
                   <div>
                     <Label className="text-xs">Sale Price (₹)</Label>
                     <Input

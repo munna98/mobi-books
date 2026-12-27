@@ -49,6 +49,7 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   roles?: Role[];
+  gstOnly?: boolean;
 }
 
 const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
@@ -75,7 +76,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { href: "/stock/imeis", label: "Phone Stock", icon: Smartphone },
       { href: "/refurb", label: "Used Phone Refurb", icon: Sparkles },
       { href: "/items", label: "Products & Prices", icon: Package },
-      { href: "/tax-slabs", label: "Tax Slabs", icon: Percent, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/tax-slabs", label: "Tax Slabs", icon: Percent, roles: ["OWNER", "ACCOUNTANT"], gstOnly: true },
       { href: "/parties", label: "Customers & Suppliers", icon: Users },
       { href: "/emi", label: "EMI Payouts", icon: CreditCard, roles: ["OWNER", "ACCOUNTANT"] },
     ],
@@ -99,7 +100,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { href: "/reports/stock", label: "Stock & Ageing", icon: Package, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/reports/outstanding", label: "Outstanding & EMI", icon: CreditCard, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/reports/financials", label: "P&L & Balance Sheet", icon: Landmark, roles: ["OWNER", "ACCOUNTANT"] },
-      { href: "/reports/gst", label: "GSTR-1 & GSTR-3B", icon: Receipt, roles: ["OWNER", "ACCOUNTANT"] },
+      { href: "/reports/gst", label: "GSTR-1 & GSTR-3B", icon: Receipt, roles: ["OWNER", "ACCOUNTANT"], gstOnly: true },
       { href: "/reports/repairs", label: "Repairs & Returns", icon: Wrench, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/reports/day-book", label: "Day Book", icon: FileSpreadsheet, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/reports/ledger", label: "Ledger Statement", icon: BookOpen, roles: ["OWNER", "ACCOUNTANT"] },
@@ -192,6 +193,7 @@ export interface AppShellUser {
   name: string;
   role: Role;
   tenantName?: string | null;
+  isGstRegistered?: boolean;
 }
 
 export function AppShell({
@@ -222,7 +224,11 @@ export function AppShell({
   const { canInstall, triggerInstall } = usePwaInstall();
 
   const filterByRole = (items: NavItem[]) =>
-    items.filter((item) => !item.roles || !user || item.roles.includes(user.role));
+    items.filter(
+      (item) =>
+        (!item.roles || !user || item.roles.includes(user.role)) &&
+        (!item.gstOnly || user?.isGstRegistered !== false)
+    );
 
   useEffect(() => {
     if (!openMenu) return;
@@ -302,7 +308,7 @@ export function AppShell({
           </div>
           <div className="text-muted-foreground truncate">
             {user
-              ? `${user.tenantName ? `${user.tenantName} · ` : ""}${formatEnumLabel(user.role)}`
+              ? `${user.tenantName ? `${user.tenantName}${user.isGstRegistered === false ? " (Non-GST)" : ""} · ` : ""}${formatEnumLabel(user.role)}`
               : "Sign in to access your shop"}
           </div>
         </div>

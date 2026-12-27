@@ -642,7 +642,7 @@ export function NewPurchaseClient({
           </Badge>
         ) : supplierId ? (
           <Badge variant="info" className="px-3 py-1">
-            Supplier Purchase · GST
+            {isGstRegistered ? "Supplier Purchase · GST" : "Supplier Purchase · Non-GST"}
           </Badge>
         ) : (
           <Badge variant="neutral" className="px-3 py-1">
@@ -813,6 +813,7 @@ export function NewPurchaseClient({
                       allowedTypes={["NEW_PHONE", "USED_PHONE", "ACCESSORY"]}
                       existingItems={items}
                       buttonLabel="New Master Product"
+                      isGstRegistered={isGstRegistered}
                       onCreated={(created, wasExisting) =>
                         attachSupplierItem(created, wasExisting)
                       }
@@ -1162,6 +1163,7 @@ export function NewPurchaseClient({
                     defaultItemType="USED_PHONE"
                     existingItems={items}
                     buttonLabel="New Master Product"
+                    isGstRegistered={isGstRegistered}
                     onCreated={(created, wasExisting) =>
                       attachWalkInItem(created, wasExisting)
                     }
