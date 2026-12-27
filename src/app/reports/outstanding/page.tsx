@@ -61,6 +61,7 @@ interface LedgerEntryRow {
   debitPaise: string;
   creditPaise: string;
   runningBalancePaise: string;
+  counterPaidPaise?: string | null;
 }
 
 interface OutstandingReportData {
@@ -190,7 +191,7 @@ export default function OutstandingReportPage() {
     setLoadingPartyId(party.partyId);
     try {
       const res = await fetch(
-        `/api/reports/ledger?accountId=${encodeURIComponent(party.accountId)}&partyId=${encodeURIComponent(party.partyId)}`
+        `/api/reports/ledger?accountId=${encodeURIComponent(party.accountId)}&partyId=${encodeURIComponent(party.partyId)}&includeCounterVouchers=1`
       );
       const json = await res.json();
       if (res.ok && json.statement?.rows) {
@@ -574,7 +575,14 @@ export default function OutstandingReportPage() {
                                                   </Badge>
                                                 </TableCell>
                                                 <TableCell className="text-xs text-muted-foreground max-w-xs truncate">
-                                                  {row.narration || "—"}
+                                                  <div className="flex items-center gap-1.5">
+                                                    <span className="truncate">{row.narration || "—"}</span>
+                                                    {row.counterPaidPaise && (
+                                                      <Badge variant="neutral" className="text-[10px] shrink-0">
+                                                        Paid at Counter: {fmtPaise(row.counterPaidPaise)}
+                                                      </Badge>
+                                                    )}
+                                                  </div>
                                                 </TableCell>
                                                 <TableCell className="text-xs text-right">
                                                   {BigInt(row.debitPaise) > 0n
