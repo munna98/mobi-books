@@ -1,4 +1,4 @@
-import { ItemType, Prisma, PrismaClient } from "@prisma/client";
+import { ImeiStatus, ItemType, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "./prisma";
 import { postVoucher, validateVoucherLines, LedgerLineInput } from "./voucher-engine";
 import { resolveItemTaxFromData, splitNormalGst } from "./shop-config";
@@ -997,7 +997,7 @@ async function reversePurchaseVoucherForEdit(
     });
   }
 
-  const preservedPhones = new Map<string, string>(); // imei -> phoneUnit.id
+  const preservedPhones = new Map<string, { id: string; status: ImeiStatus }>(); // imei -> { id, status }
   for (const pu of existing.purchasedPhones) {
     const isLocked = pu.status !== "IN_STOCK" || pu.refurbEntries.length > 0;
     if (isLocked) {
@@ -1015,7 +1015,7 @@ async function reversePurchaseVoucherForEdit(
           `IMEI ${pu.imei} is ${pu.status}; its model and purchase cost cannot be changed.`
         );
       }
-      preservedPhones.set(pu.imei, pu.id);
+      preservedPhones.set(pu.imei, { id: pu.id, status: pu.status });
     }
   }
 
@@ -1050,7 +1050,7 @@ async function reversePurchaseVoucherForEdit(
   await tx.ledgerEntry.deleteMany({ where: { voucherId: existing.id } });
   await tx.walkInSellerDetail.deleteMany({ where: { voucherId: existing.id } });
 
-  const preservedIds = Array.from(preservedPhones.values());
+  const preservedIds = Array.from(preservedPhones.values()).map((p) => p.id);
   await tx.phoneUnit.deleteMany({
     where: {
       purchaseVoucherId: existing.id,
@@ -1291,16 +1291,18 @@ export async function updateSupplierPurchase(
       });
 
       if ((pl.itemType === "NEW_PHONE" || pl.itemType === "USED_PHONE") && pl.imei) {
-        const existingPhoneId = preservedPhones.get(pl.imei);
-        const phoneUnit = existingPhoneId
-          ? await tx.phoneUnit.update({
-              where: { id: existingPhoneId },
-              data: {
-                imei2: pl.imei2 ?? null,
-                color: pl.color || null,
-                salePricePaise: pl.salePricePaise,
-              },
-            })
+        const preserved = preservedPhones.get(pl.imei);
+        const phoneUnit = preserved
+          ? preserved.status === "IN_STOCK"
+            ? await tx.phoneUnit.update({
+                where: { id: preserved.id },
+                data: {
+                  imei2: pl.imei2 ?? null,
+                  color: pl.color || null,
+                  salePricePaise: pl.salePricePaise,
+                },
+              })
+            : await tx.phoneUnit.findUniqueOrThrow({ where: { id: preserved.id } })
           : await tx.phoneUnit.create({
               data: {
                 tenantId: input.tenantId,
@@ -1547,17 +1549,19 @@ export async function updateWalkInUsedPhonePurchase(
         },
       });
 
-      const existingPhoneId = preservedPhones.get(imei);
-      const phoneUnit = existingPhoneId
-        ? await tx.phoneUnit.update({
-            where: { id: existingPhoneId },
-            data: {
-              imei2: p.imei2?.trim() || null,
-              color: p.color?.trim() || null,
-              salePricePaise: p.salePricePaise ?? null,
-              conditionNotes: p.conditionNotes?.trim() || null,
-            },
-          })
+      const preserved = preservedPhones.get(imei);
+      const phoneUnit = preserved
+        ? preserved.status === "IN_STOCK"
+          ? await tx.phoneUnit.update({
+              where: { id: preserved.id },
+              data: {
+                imei2: p.imei2?.trim() || null,
+                color: p.color?.trim() || null,
+                salePricePaise: p.salePricePaise ?? null,
+                conditionNotes: p.conditionNotes?.trim() || null,
+              },
+            })
+          : await tx.phoneUnit.findUniqueOrThrow({ where: { id: preserved.id } })
         : await tx.phoneUnit.create({
             data: {
               tenantId: input.tenantId,

@@ -157,6 +157,6 @@ $$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS trg_phone_unit_status ON phone_units;
 CREATE TRIGGER trg_phone_unit_status
-  BEFORE UPDATE ON phone_units
+  BEFORE UPDATE OF status, "saleVoucherId" ON phone_units
   FOR EACH ROW
   EXECUTE FUNCTION check_phone_unit_status_transition();
