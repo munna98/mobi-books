@@ -98,6 +98,24 @@ enum TaxScheme {
   EXEMPT
 }
 
+enum StaffSalaryType {
+  MONTHLY
+  DAILY
+}
+
+enum AttendanceStatus {
+  PRESENT
+  HALF_DAY
+  ABSENT
+  LEAVE
+  HOLIDAY
+}
+
+enum PayrollStatus {
+  GENERATED
+  PAID
+}
+
 model Tenant {
   id               String   @id @default(cuid())
   name             String
@@ -130,6 +148,10 @@ model Tenant {
   repairJobCards   RepairJobCard[]
   repairPartUsages RepairPartUsage[]
   refurbEntries    RefurbEntry[]
+  staffMembers     StaffMember[]
+  staffAttendances StaffAttendance[]
+  staffAdvances    StaffAdvance[]
+  staffPayrolls    StaffPayroll[]
 
   @@map("tenants")
 }
@@ -234,6 +256,8 @@ model Voucher {
   repairDeliveries    RepairJobCard[]      @relation("RepairDeliveryVoucher")
   repairPartUsages    RepairPartUsage[]
   refurbEntries       RefurbEntry[]
+  staffAdvances       StaffAdvance[]
+  staffPayrolls       StaffPayroll[]
 
   @@unique([tenantId, voucherNumber])
   @@index([tenantId, voucherDate])
@@ -615,8 +639,115 @@ model User {
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id])
+  tenant        Tenant?       @relation(fields: [tenantId], references: [id])
+  staffProfiles StaffMember[]
 
   @@index([tenantId])
   @@map("users")
+}
+
+model StaffMember {
+  id              String          @id @default(cuid())
+  tenantId        String
+  name            String
+  phone           String?
+  designation     String          @default("Staff")
+  salaryType      StaffSalaryType @default(MONTHLY)
+  baseSalaryPaise BigInt
+  joiningDate     DateTime        @db.Date
+  userId          String?
+  isActive        Boolean         @default(true)
+  notes           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id])
+  user        User?             @relation(fields: [userId], references: [id])
+  attendances StaffAttendance[]
+  advances    StaffAdvance[]
+  payrolls    StaffPayroll[]
+
+  @@index([tenantId, isActive, name])
+  @@map("staff_members")
+}
+
+model StaffAttendance {
+  id              String           @id @default(cuid())
+  tenantId        String
+  staffId         String
+  date            DateTime         @db.Date
+  status          AttendanceStatus
+  overtimeMinutes Int              @default(0)
+  note            String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id])
+  staff  StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, staffId, date])
+  @@index([tenantId, date])
+  @@index([tenantId, staffId, date])
+  @@map("staff_attendances")
+}
+
+model StaffAdvance {
+  id               String   @id @default(cuid())
+  tenantId         String
+  staffId          String
+  date             DateTime @db.Date
+  amountPaise      BigInt
+  paymentMethod    String   @default("CASH")
+  voucherId        String?
+  note             String?
+  isSettled        Boolean  @default(false)
+  settledPayrollId String?
+  createdAt        DateTime @default(now())
+
+  tenant         Tenant        @relation(fields: [tenantId], references: [id])
+  staff          StaffMember   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  voucher        Voucher?      @relation(fields: [voucherId], references: [id])
+  settledPayroll StaffPayroll? @relation("PayrollAdvances", fields: [settledPayrollId], references: [id])
+
+  @@index([tenantId, staffId, isSettled])
+  @@index([tenantId, date])
+  @@map("staff_advances")
+}
+
+model StaffPayroll {
+  id                   String        @id @default(cuid())
+  tenantId             String
+  staffId              String
+  month                Int
+  year                 Int
+  workingDays          Int
+  presentDays          Int           @default(0)
+  halfDays             Int           @default(0)
+  absentDays           Int           @default(0)
+  leaveDays            Int           @default(0)
+  holidayDays          Int           @default(0)
+  overtimeMinutes      Int           @default(0)
+  baseSalaryPaise      BigInt
+  earnedSalaryPaise    BigInt
+  bonusPaise           BigInt        @default(0)
+  deductionPaise       BigInt        @default(0)
+  advanceDeductedPaise BigInt        @default(0)
+  netPayablePaise      BigInt
+  paidPaise            BigInt        @default(0)
+  status               PayrollStatus @default(GENERATED)
+  paymentMethod        String?
+  paymentDate          DateTime?     @db.Date
+  voucherId            String?
+  note                 String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  tenant          Tenant         @relation(fields: [tenantId], references: [id])
+  staff           StaffMember    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  voucher         Voucher?       @relation(fields: [voucherId], references: [id])
+  settledAdvances StaffAdvance[] @relation("PayrollAdvances")
+
+  @@unique([tenantId, staffId, year, month])
+  @@index([tenantId, year, month])
+  @@map("staff_payrolls")
 }

@@ -40,6 +40,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   User,
+  UserCheck,
 } from "lucide-react";
 
 type Role = "SUPER_ADMIN" | "OWNER" | "ACCOUNTANT" | "COUNTER_STAFF";
@@ -78,6 +79,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { href: "/items", label: "Products & Prices", icon: Package },
       { href: "/tax-slabs", label: "Tax Slabs", icon: Percent, roles: ["OWNER", "ACCOUNTANT"], gstOnly: true },
       { href: "/parties", label: "Customers & Suppliers", icon: Users },
+      { href: "/staff", label: "Staff & Salary", icon: UserCheck, roles: ["OWNER", "ACCOUNTANT"] },
       { href: "/emi", label: "EMI Payouts", icon: CreditCard, roles: ["OWNER", "ACCOUNTANT"] },
     ],
   },
