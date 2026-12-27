@@ -356,37 +356,75 @@ export async function getOutstandingReport(
   asOfDate: Date = new Date(),
   client: PrismaClient = prisma
 ) {
-  const rows = await client.$queryRaw<
-    Array<{
-      voucherId: string;
-      voucherNumber: string;
-      voucherDate: Date;
-      voucherType: "SALES" | "PURCHASE";
-      partyName: string | null;
-      partyType: PartyType | null;
-      totalPaise: bigint;
-      allocatedPaise: bigint;
-    }>
-  >`
-    SELECT
-      v."id" AS "voucherId",
-      v."voucherNumber" AS "voucherNumber",
-      v."voucherDate" AS "voucherDate",
-      v."voucherType"::text AS "voucherType",
-      p."name" AS "partyName",
-      p."partyType" AS "partyType",
-      v."totalPaise" AS "totalPaise",
-      COALESCE(SUM(ba."amountPaise"), 0)::bigint AS "allocatedPaise"
-    FROM "vouchers" v
-    LEFT JOIN "parties" p ON p."id" = v."partyId"
-    LEFT JOIN "bill_allocations" ba ON ba."targetVoucherId" = v."id"
-    WHERE v."tenantId" = ${tenantId}
-      AND v."voucherType" IN ('SALES', 'PURCHASE')
-      AND v."partyId" IS NOT NULL
-    GROUP BY v."id", p."name", p."partyType"
-    HAVING v."totalPaise" > COALESCE(SUM(ba."amountPaise"), 0)
-    ORDER BY v."voucherDate" ASC
-  `;
+  const [rows, partyRows] = await Promise.all([
+    client.$queryRaw<
+      Array<{
+        voucherId: string;
+        voucherNumber: string;
+        voucherDate: Date;
+        voucherType: "SALES" | "PURCHASE";
+        partyName: string | null;
+        partyType: PartyType | null;
+        totalPaise: bigint;
+        allocatedPaise: bigint;
+      }>
+    >`
+      SELECT
+        v."id" AS "voucherId",
+        v."voucherNumber" AS "voucherNumber",
+        v."voucherDate" AS "voucherDate",
+        v."voucherType"::text AS "voucherType",
+        p."name" AS "partyName",
+        p."partyType" AS "partyType",
+        v."totalPaise" AS "totalPaise",
+        COALESCE(SUM(ba."amountPaise"), 0)::bigint AS "allocatedPaise"
+      FROM "vouchers" v
+      LEFT JOIN "parties" p ON p."id" = v."partyId"
+      LEFT JOIN "bill_allocations" ba ON ba."targetVoucherId" = v."id"
+      WHERE v."tenantId" = ${tenantId}
+        AND v."voucherType" IN ('SALES', 'PURCHASE')
+        AND v."partyId" IS NOT NULL
+      GROUP BY v."id", p."name", p."partyType"
+      HAVING v."totalPaise" > COALESCE(SUM(ba."amountPaise"), 0)
+      ORDER BY v."voucherDate" ASC
+    `,
+    client.$queryRaw<
+      Array<{
+        partyId: string;
+        partyName: string;
+        partyType: PartyType;
+        phone: string | null;
+        accountId: string;
+        totalDebitPaise: bigint;
+        totalCreditPaise: bigint;
+        entryCount: number;
+        lastVoucherDate: Date | null;
+      }>
+    >`
+      SELECT
+        p."id" AS "partyId",
+        p."name" AS "partyName",
+        p."partyType"::text AS "partyType",
+        p."phone" AS "phone",
+        p."accountId" AS "accountId",
+        COALESCE(SUM(le."debitPaise"), 0)::bigint AS "totalDebitPaise",
+        COALESCE(SUM(le."creditPaise"), 0)::bigint AS "totalCreditPaise",
+        COUNT(le."id")::int AS "entryCount",
+        MAX(v."voucherDate") AS "lastVoucherDate"
+      FROM "parties" p
+      JOIN "ledger_entries" le
+        ON le."partyId" = p."id"
+        AND le."accountId" = p."accountId"
+        AND le."tenantId" = ${tenantId}
+      JOIN "vouchers" v
+        ON v."id" = le."voucherId"
+      WHERE p."tenantId" = ${tenantId}
+        AND p."isActive" = true
+      GROUP BY p."id", p."name", p."partyType", p."phone", p."accountId"
+      HAVING COUNT(le."id") > 0
+      ORDER BY ABS(COALESCE(SUM(le."debitPaise"), 0) - COALESCE(SUM(le."creditPaise"), 0)) DESC, p."name" ASC
+    `,
+  ]);
 
   const receivables = [];
   const payables = [];
@@ -417,7 +455,25 @@ export async function getOutstandingReport(
     }
   }
 
-  return { receivables, payables };
+  const partyWise = partyRows.map((p) => {
+    const totalDebitPaise = BigInt(p.totalDebitPaise);
+    const totalCreditPaise = BigInt(p.totalCreditPaise);
+    const netBalancePaise = totalDebitPaise - totalCreditPaise;
+    return {
+      partyId: p.partyId,
+      partyName: p.partyName,
+      partyType: p.partyType,
+      phone: p.phone,
+      accountId: p.accountId,
+      totalDebitPaise,
+      totalCreditPaise,
+      netBalancePaise,
+      entryCount: Number(p.entryCount),
+      lastVoucherDate: p.lastVoucherDate,
+    };
+  });
+
+  return { receivables, payables, partyWise };
 }
 
 export async function getPnlAndBalanceSheet(

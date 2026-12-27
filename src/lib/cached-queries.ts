@@ -269,7 +269,7 @@ export async function getCachedHomeSnapshot(
     }),
     showOwnerSections
       ? getOutstandingReport(tenantId, today)
-      : Promise.resolve({ receivables: [], payables: [] }),
+      : Promise.resolve({ receivables: [], payables: [], partyWise: [] }),
     showOwnerSections
       ? Promise.all([
           prisma.staffMember.count({ where: { tenantId, isActive: true } }),
