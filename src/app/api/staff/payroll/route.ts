@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { generateMonthlyPayroll } from "@/lib/staff-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
 
@@ -71,6 +72,7 @@ export async function POST(req: NextRequest) {
       orderBy: { staff: { name: "asc" } },
     });
 
+    revalidateTenantTags(session.tenantId, ["dashboard"]);
     return jsonOk({ payrolls });
   } catch (err) {
     return jsonError(

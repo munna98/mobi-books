@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { StaffSalaryType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession } from "@/lib/auth";
+import { revalidateTenantTags } from "@/lib/cache-invalidation";
 import { rupeesToPaise } from "@/lib/money";
 import { parseUtcDate } from "@/lib/staff-engine";
 import { jsonError, jsonOk } from "@/lib/serialize";
@@ -74,6 +75,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    revalidateTenantTags(session.tenantId, ["dashboard"]);
     return jsonOk({ staff: created }, 201);
   } catch (err) {
     return jsonError(

@@ -208,6 +208,8 @@ export async function getCachedHomeSnapshot(
 
   const today = new Date(`${todayStr}T00:00:00.000Z`);
   const monthStart = new Date(`${todayStr.slice(0, 7)}-01T00:00:00.000Z`);
+  const curYear = Number(todayStr.slice(0, 4));
+  const curMonth = Number(todayStr.slice(5, 7));
 
   const [
     newPhonesInStock,
@@ -222,6 +224,7 @@ export async function getCachedHomeSnapshot(
     cashBankAccounts,
     recentSales,
     outstanding,
+    staffSummary,
   ] = await Promise.all([
     prisma.phoneUnit.count({
       where: { tenantId, status: "IN_STOCK", itemType: "NEW_PHONE" },
@@ -267,6 +270,24 @@ export async function getCachedHomeSnapshot(
     showOwnerSections
       ? getOutstandingReport(tenantId, today)
       : Promise.resolve({ receivables: [], payables: [] }),
+    showOwnerSections
+      ? Promise.all([
+          prisma.staffMember.count({ where: { tenantId, isActive: true } }),
+          prisma.staffPayroll.aggregate({
+            where: { tenantId, year: curYear, month: curMonth, status: "GENERATED" },
+            _count: { id: true },
+            _sum: { netPayablePaise: true },
+          }),
+          prisma.staffPayroll.aggregate({
+            where: { tenantId, year: curYear, month: curMonth, status: "PAID" },
+            _sum: { paidPaise: true },
+          }),
+          prisma.staffAdvance.aggregate({
+            where: { tenantId, isSettled: false },
+            _sum: { amountPaise: true },
+          }),
+        ]).catch(() => null)
+      : Promise.resolve(null),
   ]);
 
   let cashBankList: Array<{ id: string; code: string; name: string; balancePaise: string }> = [];
@@ -305,6 +326,18 @@ export async function getCachedHomeSnapshot(
     ? outstanding.payables.reduce((s, r) => s + r.pendingPaise, 0n)
     : 0n;
 
+  const activeStaffCount = staffSummary ? staffSummary[0] : 0;
+  const pendingPayrollCount = staffSummary ? staffSummary[1]._count.id : 0;
+  const pendingPayrollPaise = staffSummary
+    ? (staffSummary[1]._sum.netPayablePaise ?? 0n)
+    : 0n;
+  const paidPayrollPaise = staffSummary
+    ? (staffSummary[2]._sum.paidPaise ?? 0n)
+    : 0n;
+  const pendingAdvancePaise = staffSummary
+    ? (staffSummary[3]._sum.amountPaise ?? 0n)
+    : 0n;
+
   return serializeBigInts({
     newPhonesInStock,
     usedPhonesInStock,
@@ -315,6 +348,11 @@ export async function getCachedHomeSnapshot(
     receivablesPaise: receivablesPaise.toString(),
     payablesCount,
     payablesPaise: payablesPaise.toString(),
+    activeStaffCount,
+    pendingPayrollCount,
+    pendingPayrollPaise: pendingPayrollPaise.toString(),
+    paidPayrollPaise: paidPayrollPaise.toString(),
+    pendingAdvancePaise: pendingAdvancePaise.toString(),
     partyCount,
     openRepairsCount,
     readyRepairsCount,

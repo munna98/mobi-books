@@ -105,6 +105,11 @@ async function ShopSnapshot() {
   let receivablesCount = 0;
   let payablesPaise = 0n;
   let payablesCount = 0;
+  let activeStaffCount = 0;
+  let pendingPayrollCount = 0;
+  let pendingPayrollPaise = 0n;
+  let paidPayrollPaise = 0n;
+  let pendingAdvancePaise = 0n;
   let partyCount = 0;
   let openRepairsCount = 0;
   let readyRepairsCount = 0;
@@ -141,6 +146,11 @@ async function ShopSnapshot() {
     receivablesPaise = BigInt(snap.receivablesPaise);
     payablesCount = snap.payablesCount;
     payablesPaise = BigInt(snap.payablesPaise);
+    activeStaffCount = snap.activeStaffCount ?? 0;
+    pendingPayrollCount = snap.pendingPayrollCount ?? 0;
+    pendingPayrollPaise = BigInt(snap.pendingPayrollPaise ?? 0);
+    paidPayrollPaise = BigInt(snap.paidPayrollPaise ?? 0);
+    pendingAdvancePaise = BigInt(snap.pendingAdvancePaise ?? 0);
     partyCount = snap.partyCount;
     openRepairsCount = snap.openRepairsCount;
     readyRepairsCount = snap.readyRepairsCount;
@@ -263,7 +273,7 @@ async function ShopSnapshot() {
 
       {/* Owner Outstanding Summary */}
       {!dbError && showOwnerSections && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Link href="/reports/outstanding" className="block">
             <Card className="h-full">
               <CardHeader className="pb-1">
@@ -300,6 +310,28 @@ async function ShopSnapshot() {
                   {formatPaise(payablesPaise)}
                 </CardTitle>
               </CardHeader>
+            </Card>
+          </Link>
+
+          <Link href="/staff" className="block">
+            <Card className="h-full">
+              <CardHeader className="pb-1">
+                <CardDescription>
+                  Staff &amp; Salary ({activeStaffCount})
+                </CardDescription>
+                <CardTitle className="text-2xl tabular-nums">
+                  {formatPaise(pendingPayrollPaise)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {pendingPayrollCount > 0
+                  ? `${pendingPayrollCount} due • ${formatPaise(pendingAdvancePaise)} adv`
+                  : paidPayrollPaise > 0n
+                    ? `Paid ${formatPaise(paidPayrollPaise)} this month`
+                    : pendingAdvancePaise > 0n
+                      ? `${formatPaise(pendingAdvancePaise)} pending advances`
+                      : "Manage attendance & payroll"}
+              </CardContent>
             </Card>
           </Link>
         </div>
