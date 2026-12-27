@@ -61,7 +61,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       "Open the Login screen from the sidebar (Switch / Login) and enter your Username and 4-digit PIN.",
       "Owner (username: owner, PIN: 1111): Full access to all screens, Owner metrics, and database backups.",
       "Accountant (username: accountant, PIN: 2222): Access to billing, stock, tax slabs, EMI payouts, returns, vouchers, and reports.",
-      "Counter Staff (username: counter, PIN: 3333): Focused access to Daily Counter (Sale, Buy Stock, Repairs, Money In/Out) and Stock & Parties.",
+      "Counter Staff (username: counter, PIN: 3333): Focused access to Daily Counter (Sale, Purchase, Repairs, Money In/Out) and Stock & Parties.",
     ],
     tips: [
       "Sessions stay signed in for 7 days. Use Switch in the sidebar anytime to change users.",
@@ -76,7 +76,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
     access: "All Roles",
     summary: "Your live shop dashboard with one-tap counter actions and stock/cash snapshots.",
     steps: [
-      "Tap Sale, Buy Stock, Money In, or Money Out at the top for fast counter billing.",
+      "Tap Sale, Purchase, Money In, or Money Out at the top for fast counter billing.",
       "Check Live Snapshot cards: Phones in Stock (New vs. Used), Accessory Stock, Pending EMI, Repair Jobs, and Parties.",
       "Owner & Accountant also see Cash & Books (live Cash/Bank total and Books Balanced status) plus Cash & Bank Balances.",
       "Owner sees Customer Receivables, EMI Pending, Supplier Payables, and the Backup Now button in the top-right.",
@@ -105,7 +105,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
   {
     id: "buy-stock",
     category: "DAILY_COUNTER",
-    title: "Buy Stock (Purchases)",
+    title: "Purchase",
     route: "/purchases/new",
     access: "All Roles",
     summary: "Record stock bought from GST dealers/suppliers or old phones bought from walk-in sellers.",

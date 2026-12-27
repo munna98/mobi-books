@@ -26,7 +26,7 @@
       "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
     },
     {
-      "name": "Buy Stock",
+      "name": "Purchase",
       "short_name": "Buy",
       "url": "/purchases/new",
       "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]

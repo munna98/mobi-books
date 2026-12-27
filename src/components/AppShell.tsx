@@ -63,7 +63,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { href: "/", label: "Home", icon: Home, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
       { href: "/sales/new", label: "Sale", icon: Receipt, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
-      { href: "/purchases/new", label: "Buy Stock", icon: ShoppingBag, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+      { href: "/purchases/new", label: "Purchase", icon: ShoppingBag, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
       { href: "/repairs", label: "Repair Jobs", icon: Wrench, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
       { href: "/vouchers/receipt", label: "Money In", icon: ArrowDownLeft, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
       { href: "/vouchers/payment", label: "Money Out", icon: ArrowUpRight, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
@@ -138,7 +138,7 @@ function isItemActive(href: string, pathname: string): boolean {
 const TOP_DIRECT_LINKS: NavItem[] = [
   { href: "/admin", label: "Manage Clients", icon: Building2, roles: ["SUPER_ADMIN"] },
   { href: "/sales/new", label: "Sale", icon: Receipt, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
-  { href: "/purchases/new", label: "Buy Stock", icon: ShoppingBag, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
+  { href: "/purchases/new", label: "Purchase", icon: ShoppingBag, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
   { href: "/items", label: "Products", icon: Package, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
   { href: "/repairs", label: "Repairs", icon: Wrench, roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"] },
 ];

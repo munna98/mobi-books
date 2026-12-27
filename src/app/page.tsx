@@ -422,7 +422,7 @@ const PRIMARY_ACTIONS = [
     icon: Receipt,
   },
   {
-    title: "Buy Stock",
+    title: "Purchase",
     subtitle: "Supplier bill or walk-in old phone",
     href: "/purchases/new",
     icon: ShoppingBag,

@@ -618,7 +618,7 @@ export function NewPurchaseClient({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-bold tracking-tight">
-            {editingVoucherNumber ? `Edit Purchase ${editingVoucherNumber}` : "Buy Stock"}
+            {editingVoucherNumber ? `Edit Purchase ${editingVoucherNumber}` : "Purchase"}
           </h1>
           {editingVoucherNumber && (
             <div className="flex items-center gap-2">

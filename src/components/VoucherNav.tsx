@@ -46,7 +46,7 @@ export const VOUCHER_NAV_ITEMS: VoucherNavItem[] = [
   },
   {
     href: "/purchases/new",
-    label: "Buy Stock",
+    label: "Purchase",
     type: "PURCHASE",
     icon: ShoppingBag,
     roles: ["OWNER", "ACCOUNTANT", "COUNTER_STAFF"],
