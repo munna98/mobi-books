@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Package, Smartphone } from "lucide-react";
+import { ArrowLeftRight, History, Package, Smartphone } from "lucide-react";
 import { formatEnumLabel } from "@/lib/utils";
 
 interface PhoneUnitRow {
@@ -29,7 +29,36 @@ interface PhoneUnitRow {
   refurbCostPaise: string;
   itemMaster: { name: string; brand: string | null };
   purchaseVoucher: { voucherNumber: string; voucherDate: string };
-  saleVoucher: { voucherNumber: string } | null;
+  saleVoucher: { voucherNumber: string; voucherDate: string } | null;
+}
+
+interface StockMovementRow {
+  id: string;
+  qtyDelta: number;
+  unitCostPaise: string;
+  totalCostPaise: string;
+  itemType: string;
+  createdAt: string;
+  voucher: {
+    id: string;
+    voucherNumber: string;
+    voucherType: string;
+    voucherDate: string;
+    party: { id: string; name: string } | null;
+  };
+  itemMaster: {
+    id: string;
+    name: string;
+    brand: string | null;
+    sku: string | null;
+    barcode: string | null;
+  };
+  phoneUnit: {
+    id: string;
+    imei: string;
+    color: string | null;
+    status: string;
+  } | null;
 }
 
 interface AccessoryRow {
@@ -53,9 +82,12 @@ function fmt(paiseStr: string | bigint): string {
 }
 
 export default function StockPage() {
+  const [activeTab, setActiveTab] = useState("phones");
   const [units, setUnits] = useState<PhoneUnitRow[]>([]);
   const [inStockUnits, setInStockUnits] = useState<PhoneUnitRow[]>([]);
   const [accessories, setAccessories] = useState<AccessoryRow[]>([]);
+  const [movements, setMovements] = useState<StockMovementRow[]>([]);
+  const [movementsLoading, setMovementsLoading] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState("IN_STOCK");
   const [phoneTypeFilter, setPhoneTypeFilter] = useState<"ALL" | "NEW_PHONE" | "USED_PHONE">("ALL");
@@ -63,30 +95,84 @@ export default function StockPage() {
   const [accSearch, setAccSearch] = useState("");
   const [onlyInStockAcc, setOnlyInStockAcc] = useState(false);
 
-  const loadPhones = useCallback(async () => {
+  const [moveSearch, setMoveSearch] = useState("");
+  const [moveDirection, setMoveDirection] = useState<"ALL" | "IN" | "OUT">("ALL");
+  const [moveType, setMoveType] = useState<"ALL" | "NEW_PHONE" | "USED_PHONE" | "ACCESSORY">("ALL");
+  const [moveFrom, setMoveFrom] = useState("");
+  const [moveTo, setMoveTo] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
     const qs = statusFilter === "ALL" ? "" : `?status=${statusFilter}`;
-    const res = await fetch(`/api/stock/imeis${qs}`);
-    const data = await res.json();
-    if (res.ok) setUnits(data.units ?? []);
+    fetch(`/api/stock/imeis${qs}`)
+      .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
+      .then(({ ok, data }) => {
+        if (!cancelled && ok) setUnits(data.units ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [statusFilter]);
 
-  const loadSummaryAndAccessories = useCallback(async () => {
-    const [inStockRes, accRes] = await Promise.all([
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
       fetch("/api/stock/imeis?status=IN_STOCK"),
       fetch("/api/items?itemType=ACCESSORY"),
-    ]);
-    const [inStockData, accData] = await Promise.all([inStockRes.json(), accRes.json()]);
-    if (inStockRes.ok) setInStockUnits(inStockData.units ?? []);
-    if (accRes.ok) setAccessories(accData.items ?? []);
+    ])
+      .then(async ([inStockRes, accRes]) => {
+        const [inStockData, accData] = await Promise.all([
+          inStockRes.json(),
+          accRes.json(),
+        ]);
+        if (!cancelled) {
+          if (inStockRes.ok) setInStockUnits(inStockData.units ?? []);
+          if (accRes.ok) setAccessories(accData.items ?? []);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
-    loadPhones();
-  }, [loadPhones]);
+    if (activeTab !== "movements") return;
+    let cancelled = false;
+    const params = new URLSearchParams();
+    if (moveSearch.trim()) params.set("q", moveSearch.trim());
+    if (moveDirection !== "ALL") params.set("direction", moveDirection);
+    if (moveType !== "ALL") params.set("itemType", moveType);
+    if (moveFrom) params.set("from", moveFrom);
+    if (moveTo) params.set("to", moveTo);
+    const qs = params.toString();
 
-  useEffect(() => {
-    loadSummaryAndAccessories();
-  }, [loadSummaryAndAccessories]);
+    Promise.resolve()
+      .then(() => {
+        if (!cancelled) setMovementsLoading(true);
+        return fetch(`/api/stock/movements${qs ? `?${qs}` : ""}`);
+      })
+      .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
+      .then(({ ok, data }) => {
+        if (!cancelled && ok) setMovements(data.movements ?? []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setMovementsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, moveSearch, moveDirection, moveType, moveFrom, moveTo]);
+
+  function openMovementHistory(query: string) {
+    setMoveSearch(query);
+    setMoveDirection("ALL");
+    setMoveType("ALL");
+    setActiveTab("movements");
+  }
 
   const summary = useMemo(() => {
     let newCount = 0;
@@ -197,7 +283,7 @@ export default function StockPage() {
         </Card>
       </div>
 
-      <Tabs defaultValue="phones" className="space-y-4">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList>
           <TabsTrigger value="phones" className="gap-1.5 px-3">
             <Smartphone className="w-4 h-4" />
@@ -206,6 +292,10 @@ export default function StockPage() {
           <TabsTrigger value="accessories" className="gap-1.5 px-3">
             <Package className="w-4 h-4" />
             Accessories (Qty) — {summary.accQty} pcs
+          </TabsTrigger>
+          <TabsTrigger value="movements" className="gap-1.5 px-3">
+            <ArrowLeftRight className="w-4 h-4" />
+            Stock Movements
           </TabsTrigger>
         </TabsList>
 
@@ -275,13 +365,15 @@ export default function StockPage() {
                     <TableHead>Type</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Purchase Bill</TableHead>
+                    <TableHead>Sale / Exit Bill</TableHead>
                     <TableHead className="text-right">Total Cost</TableHead>
+                    <TableHead className="text-right">History</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredUnits.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center text-muted-foreground py-6">
+                      <TableCell colSpan={9} className="text-center text-muted-foreground py-6">
                         No phones matching filter.
                       </TableCell>
                     </TableRow>
@@ -321,8 +413,36 @@ export default function StockPage() {
                             </Link>{" "}
                             ({u.purchaseVoucher.voucherDate.slice(0, 10)})
                           </TableCell>
+                          <TableCell className="font-mono text-xs">
+                            {u.saleVoucher ? (
+                              <>
+                                <Link
+                                  href={`/vouchers/${encodeURIComponent(u.saleVoucher.voucherNumber)}`}
+                                  className="text-sky-700 hover:underline"
+                                >
+                                  {u.saleVoucher.voucherNumber}
+                                </Link>{" "}
+                                ({u.saleVoucher.voucherDate.slice(0, 10)})
+                              </>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
                           <TableCell className="text-right font-semibold">
                             {fmt(totalCost)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 px-2 text-xs gap-1"
+                              onClick={() => openMovementHistory(u.imei)}
+                              title="View all entry/exit vouchers for this IMEI"
+                            >
+                              <History className="w-3.5 h-3.5" />
+                              Log
+                            </Button>
                           </TableCell>
                         </TableRow>
                       );
@@ -374,12 +494,13 @@ export default function StockPage() {
                     <TableHead className="text-right">Avg Cost</TableHead>
                     <TableHead className="text-right">Default Sale</TableHead>
                     <TableHead className="text-right">Stock Value</TableHead>
+                    <TableHead className="text-right">History</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredAccessories.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center text-muted-foreground py-6">
+                      <TableCell colSpan={8} className="text-center text-muted-foreground py-6">
                         No accessories matching filter.
                       </TableCell>
                     </TableRow>
@@ -406,6 +527,173 @@ export default function StockPage() {
                           </TableCell>
                           <TableCell className="text-right font-semibold">
                             {fmt(value)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 px-2 text-xs gap-1"
+                              onClick={() => openMovementHistory(a.name)}
+                              title="View all entry/exit vouchers for this accessory"
+                            >
+                              <History className="w-3.5 h-3.5" />
+                              Log
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Stock Movements Tab */}
+        <TabsContent value="movements">
+          <Card>
+            <CardHeader className="space-y-3">
+              <div className="flex flex-row items-center justify-between flex-wrap gap-2">
+                <div>
+                  <CardTitle className="text-base">
+                    Stock Movement Log ({movements.length})
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Every voucher that added (+) or removed (−) stock across purchases, sales, returns, trade-ins, and repairs.
+                  </p>
+                </div>
+                <div className="flex gap-1.5 flex-wrap">
+                  {(["ALL", "IN", "OUT"] as const).map((d) => (
+                    <Button
+                      key={d}
+                      type="button"
+                      size="sm"
+                      variant={moveDirection === d ? "default" : "outline"}
+                      onClick={() => setMoveDirection(d)}
+                    >
+                      {d === "ALL" ? "All Moves" : d === "IN" ? "Stock In (+)" : "Stock Out (−)"}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col lg:flex-row gap-2 lg:items-center lg:justify-between">
+                <div className="flex flex-col sm:flex-row gap-2 flex-1">
+                  <Input
+                    value={moveSearch}
+                    onChange={(e) => setMoveSearch(e.target.value)}
+                    placeholder="Search item, IMEI, SKU, voucher #, or party..."
+                    className="sm:max-w-xs"
+                  />
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="date"
+                      value={moveFrom}
+                      onChange={(e) => setMoveFrom(e.target.value)}
+                      className="w-36"
+                      aria-label="From date"
+                    />
+                    <span className="text-xs text-muted-foreground">to</span>
+                    <Input
+                      type="date"
+                      value={moveTo}
+                      onChange={(e) => setMoveTo(e.target.value)}
+                      className="w-36"
+                      aria-label="To date"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-1.5 flex-wrap">
+                  {(["ALL", "NEW_PHONE", "USED_PHONE", "ACCESSORY"] as const).map((t) => (
+                    <Button
+                      key={t}
+                      type="button"
+                      size="sm"
+                      variant={moveType === t ? "default" : "outline"}
+                      onClick={() => setMoveType(t)}
+                    >
+                      {t === "ALL"
+                        ? "All Types"
+                        : t === "NEW_PHONE"
+                          ? "New"
+                          : t === "USED_PHONE"
+                            ? "Used"
+                            : "Accessory"}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Voucher</TableHead>
+                    <TableHead>Party</TableHead>
+                    <TableHead>Item</TableHead>
+                    <TableHead>IMEI / SKU</TableHead>
+                    <TableHead className="text-right">In / Out</TableHead>
+                    <TableHead className="text-right">Unit Cost</TableHead>
+                    <TableHead className="text-right">Total Cost</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {movementsLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="text-center text-muted-foreground py-6">
+                        Loading stock movements...
+                      </TableCell>
+                    </TableRow>
+                  ) : movements.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="text-center text-muted-foreground py-6">
+                        No stock movements matching filter.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    movements.map((m) => {
+                      const isIn = m.qtyDelta > 0;
+                      return (
+                        <TableRow key={m.id}>
+                          <TableCell className="whitespace-nowrap text-xs">
+                            {m.voucher.voucherDate.slice(0, 10)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <Link
+                                href={`/vouchers/${encodeURIComponent(m.voucher.voucherNumber)}`}
+                                className="font-mono text-xs text-sky-700 hover:underline"
+                              >
+                                {m.voucher.voucherNumber}
+                              </Link>
+                              <Badge variant="outline" className="text-[10px]">
+                                {formatEnumLabel(m.voucher.voucherType)}
+                              </Badge>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {m.voucher.party?.name || "—"}
+                          </TableCell>
+                          <TableCell>
+                            <div className="font-medium text-sm">{m.itemMaster.name}</div>
+                          </TableCell>
+                          <TableCell className="font-mono text-xs text-muted-foreground">
+                            {m.phoneUnit?.imei || m.itemMaster.sku || m.itemMaster.barcode || "—"}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Badge variant={isIn ? "success" : "warning"}>
+                              {isIn ? `+${m.qtyDelta}` : m.qtyDelta}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right text-xs">
+                            {fmt(m.unitCostPaise)}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold text-xs">
+                            {fmt(m.totalCostPaise)}
                           </TableCell>
                         </TableRow>
                       );
