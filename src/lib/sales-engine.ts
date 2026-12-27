@@ -357,14 +357,16 @@ export async function postSalesInvoice(
 
     const ledgerLines: LedgerLineInput[] = [];
 
-    // Debit legs (Cash/Bank, Exchange Used Phone Stock, Finance Co Receivable, Customer Receivable)
-    for (const p of input.cashBankPayments ?? []) {
-      if (p.amountPaise > 0n) {
-        ledgerLines.push({
-          accountId: p.accountId,
-          debitPaise: p.amountPaise,
-          creditPaise: 0n,
-        });
+    // Debit legs (Cash/Bank for walk-ins, Customer Receivable for named customers, Exchange, Finance Co)
+    if (!customer) {
+      for (const p of input.cashBankPayments ?? []) {
+        if (p.amountPaise > 0n) {
+          ledgerLines.push({
+            accountId: p.accountId,
+            debitPaise: p.amountPaise,
+            creditPaise: 0n,
+          });
+        }
       }
     }
 
@@ -395,11 +397,12 @@ export async function postSalesInvoice(
       });
     }
 
-    if (creditVal > 0n && customer) {
+    const customerBillDebit = customer ? cashBankSum + creditVal : 0n;
+    if (customerBillDebit > 0n && customer) {
       ledgerLines.push({
         accountId: customer.accountId,
         partyId: customer.id,
-        debitPaise: creditVal,
+        debitPaise: customerBillDebit,
         creditPaise: 0n,
       });
     }
@@ -580,6 +583,46 @@ export async function postSalesInvoice(
       });
     }
 
+    // Auto-post counter RECEIPT against this sale when a named customer pays Cash/Bank at counter
+    if (customer && cashBankSum > 0n) {
+      const receiptLines: LedgerLineInput[] = [];
+      for (const p of input.cashBankPayments ?? []) {
+        if (p.amountPaise > 0n) {
+          receiptLines.push({
+            accountId: p.accountId,
+            debitPaise: p.amountPaise,
+            creditPaise: 0n,
+          });
+        }
+      }
+      receiptLines.push({
+        accountId: customer.accountId,
+        partyId: customer.id,
+        debitPaise: 0n,
+        creditPaise: cashBankSum,
+      });
+      await postVoucher(
+        {
+          tenantId: input.tenantId,
+          voucherType: "RECEIPT",
+          voucherDate: input.voucherDate,
+          partyId: customer.id,
+          referenceNo: input.referenceNo,
+          narration: `Counter receipt against ${voucher.voucherNumber}`,
+          lines: receiptLines,
+          allocations: [
+            {
+              targetVoucherId: voucher.id,
+              partyId: customer.id,
+              allocationType: "AGAINST_BILL",
+              amountPaise: cashBankSum,
+            },
+          ],
+        },
+        tx
+      );
+    }
+
     return voucher;
   }, { maxWait: 10_000, timeout: 30_000 });
 }
@@ -606,7 +649,11 @@ export async function updateSalesInvoice(
         soldPhones: true,
         exchangeTradeIns: true,
         emiRecord: true,
-        allocationsReceived: true,
+        allocationsReceived: {
+          include: {
+            sourceVoucher: { select: { id: true, narration: true } },
+          },
+        },
       },
     });
 
@@ -619,14 +666,27 @@ export async function updateSalesInvoice(
     if (existing.emiRecord?.isSettled) {
       throw new Error("Cannot edit a sale whose EMI has already been settled.");
     }
-    if (existing.allocationsReceived.length > 0) {
+
+    const counterNarration = `Counter receipt against ${existing.voucherNumber}`;
+    const counterVoucherIds = Array.from(
+      new Set(
+        existing.allocationsReceived
+          .filter((a) => a.sourceVoucher.narration === counterNarration)
+          .map((a) => a.sourceVoucher.id)
+      )
+    );
+    const manualAllocations = existing.allocationsReceived.filter(
+      (a) => a.sourceVoucher.narration !== counterNarration
+    );
+
+    if (manualAllocations.length > 0) {
       const nextPartyId = input.customerId ?? input.emi?.financeCompanyId ?? null;
       if (nextPartyId !== existing.partyId) {
         throw new Error(
           "Cannot change customer because receipts are already allocated against this sale."
         );
       }
-      const allocatedSum = existing.allocationsReceived.reduce(
+      const allocatedSum = manualAllocations.reduce(
         (s, a) => s + a.amountPaise,
         0n
       );
@@ -635,6 +695,18 @@ export async function updateSalesInvoice(
           "Credit amount cannot be less than existing bill allocations."
         );
       }
+    }
+
+    if (counterVoucherIds.length > 0) {
+      await tx.billAllocation.deleteMany({
+        where: { sourceVoucherId: { in: counterVoucherIds } },
+      });
+      await tx.ledgerEntry.deleteMany({
+        where: { voucherId: { in: counterVoucherIds } },
+      });
+      await tx.voucher.deleteMany({
+        where: { id: { in: counterVoucherIds } },
+      });
     }
 
     let preservedExchangePhoneId: string | null = null;
@@ -898,9 +970,11 @@ export async function updateSalesInvoice(
     }
 
     const ledgerLines: LedgerLineInput[] = [];
-    for (const p of input.cashBankPayments ?? []) {
-      if (p.amountPaise > 0n) {
-        ledgerLines.push({ accountId: p.accountId, debitPaise: p.amountPaise, creditPaise: 0n });
+    if (!customer) {
+      for (const p of input.cashBankPayments ?? []) {
+        if (p.amountPaise > 0n) {
+          ledgerLines.push({ accountId: p.accountId, debitPaise: p.amountPaise, creditPaise: 0n });
+        }
       }
     }
     if (input.exchange && exchangeVal > 0n) {
@@ -924,11 +998,12 @@ export async function updateSalesInvoice(
         creditPaise: 0n,
       });
     }
-    if (creditVal > 0n && customer) {
+    const customerBillDebit = customer ? cashBankSum + creditVal : 0n;
+    if (customerBillDebit > 0n && customer) {
       ledgerLines.push({
         accountId: customer.accountId,
         partyId: customer.id,
-        debitPaise: creditVal,
+        debitPaise: customerBillDebit,
         creditPaise: 0n,
       });
     }
@@ -1087,6 +1162,45 @@ export async function updateSalesInvoice(
           principalPaise: emiVal,
         },
       });
+    }
+
+    if (customer && cashBankSum > 0n) {
+      const receiptLines: LedgerLineInput[] = [];
+      for (const p of input.cashBankPayments ?? []) {
+        if (p.amountPaise > 0n) {
+          receiptLines.push({
+            accountId: p.accountId,
+            debitPaise: p.amountPaise,
+            creditPaise: 0n,
+          });
+        }
+      }
+      receiptLines.push({
+        accountId: customer.accountId,
+        partyId: customer.id,
+        debitPaise: 0n,
+        creditPaise: cashBankSum,
+      });
+      await postVoucher(
+        {
+          tenantId: input.tenantId,
+          voucherType: "RECEIPT",
+          voucherDate: input.voucherDate,
+          partyId: customer.id,
+          referenceNo: input.referenceNo,
+          narration: `Counter receipt against ${voucher.voucherNumber}`,
+          lines: receiptLines,
+          allocations: [
+            {
+              targetVoucherId: voucher.id,
+              partyId: customer.id,
+              allocationType: "AGAINST_BILL",
+              amountPaise: cashBankSum,
+            },
+          ],
+        },
+        tx
+      );
     }
 
     return voucher;

@@ -300,23 +300,16 @@ export async function postSupplierPurchase(
       });
     }
 
-    if (input.paymentMode === "CREDIT") {
-      ledgerLines.push({
-        accountId: supplier.accountId,
-        partyId: supplier.id,
-        debitPaise: 0n,
-        creditPaise: grandTotal,
-      });
-    } else {
-      if (!input.cashBankAccountId) {
-        throw new Error("Cash/Bank account is required for cash purchase.");
-      }
-      ledgerLines.push({
-        accountId: input.cashBankAccountId,
-        debitPaise: 0n,
-        creditPaise: grandTotal,
-      });
+    if (input.paymentMode !== "CREDIT" && !input.cashBankAccountId) {
+      throw new Error("Cash/Bank account is required for cash purchase.");
     }
+
+    ledgerLines.push({
+      accountId: supplier.accountId,
+      partyId: supplier.id,
+      debitPaise: 0n,
+      creditPaise: grandTotal,
+    });
 
     const voucher = await postVoucher(
       {
@@ -470,6 +463,42 @@ export async function postSupplierPurchase(
 
     if (stockMovements.length > 0) {
       await tx.stockMovement.createMany({ data: stockMovements });
+    }
+
+    // Auto-post counter PAYMENT against this purchase when paid by Cash/Bank at counter
+    if (input.paymentMode !== "CREDIT" && input.cashBankAccountId) {
+      await postVoucher(
+        {
+          tenantId: input.tenantId,
+          voucherType: "PAYMENT",
+          voucherDate: input.voucherDate,
+          partyId: supplier.id,
+          referenceNo: input.referenceNo,
+          narration: `Counter payment against ${voucher.voucherNumber}`,
+          lines: [
+            {
+              accountId: supplier.accountId,
+              partyId: supplier.id,
+              debitPaise: grandTotal,
+              creditPaise: 0n,
+            },
+            {
+              accountId: input.cashBankAccountId,
+              debitPaise: 0n,
+              creditPaise: grandTotal,
+            },
+          ],
+          allocations: [
+            {
+              targetVoucherId: voucher.id,
+              partyId: supplier.id,
+              allocationType: "AGAINST_BILL",
+              amountPaise: grandTotal,
+            },
+          ],
+        },
+        tx
+      );
     }
 
     return voucher;
@@ -894,7 +923,8 @@ async function reversePurchaseVoucherForEdit(
   newPhonesByImei: Map<string, { itemMasterId: string; unitPricePaise: bigint }>,
   newAccessoryQtyByItem: Map<string, number>,
   newPartyId: string | null,
-  newGrandTotal: bigint
+  newGrandTotal: bigint,
+  isCreditPayment = true
 ) {
   const key = decodeURIComponent(voucherIdOrNumber).trim();
   const existing = await tx.voucher.findFirst({
@@ -906,7 +936,11 @@ async function reversePurchaseVoucherForEdit(
     include: {
       purchaseLines: true,
       purchasedPhones: { include: { refurbEntries: { select: { id: true } } } },
-      allocationsReceived: true,
+      allocationsReceived: {
+        include: {
+          sourceVoucher: { select: { id: true, narration: true } },
+        },
+      },
     },
   });
 
@@ -916,13 +950,31 @@ async function reversePurchaseVoucherForEdit(
   if (existing.taxPostedAt) {
     throw new Error("This voucher has already been posted for tax and cannot be edited.");
   }
-  if (existing.allocationsReceived.length > 0) {
+
+  const counterNarration = `Counter payment against ${existing.voucherNumber}`;
+  const counterVoucherIds = Array.from(
+    new Set(
+      existing.allocationsReceived
+        .filter((a) => a.sourceVoucher.narration === counterNarration)
+        .map((a) => a.sourceVoucher.id)
+    )
+  );
+  const manualAllocations = existing.allocationsReceived.filter(
+    (a) => a.sourceVoucher.narration !== counterNarration
+  );
+
+  if (manualAllocations.length > 0) {
     if (newPartyId !== existing.partyId) {
       throw new Error(
         "Cannot change supplier because payments are already allocated against this purchase."
       );
     }
-    const allocatedSum = existing.allocationsReceived.reduce(
+    if (!isCreditPayment) {
+      throw new Error(
+        "Cannot switch to Cash/Bank payment because payments are already allocated against this purchase."
+      );
+    }
+    const allocatedSum = manualAllocations.reduce(
       (s, a) => s + a.amountPaise,
       0n
     );
@@ -931,6 +983,18 @@ async function reversePurchaseVoucherForEdit(
         "New purchase total cannot be less than existing bill allocations."
       );
     }
+  }
+
+  if (counterVoucherIds.length > 0) {
+    await tx.billAllocation.deleteMany({
+      where: { sourceVoucherId: { in: counterVoucherIds } },
+    });
+    await tx.ledgerEntry.deleteMany({
+      where: { voucherId: { in: counterVoucherIds } },
+    });
+    await tx.voucher.deleteMany({
+      where: { id: { in: counterVoucherIds } },
+    });
   }
 
   const preservedPhones = new Map<string, string>(); // imei -> phoneUnit.id
@@ -1146,7 +1210,8 @@ export async function updateSupplierPurchase(
       newPhonesByImei,
       newAccessoryQtyByItem,
       supplier.id,
-      grandTotal
+      grandTotal,
+      input.paymentMode === "CREDIT"
     );
 
     const ledgerLines: LedgerLineInput[] = [];
@@ -1168,23 +1233,15 @@ export async function updateSupplierPurchase(
     if (totalIgst > 0n) {
       ledgerLines.push({ accountId: inputIgstAcc.id, debitPaise: totalIgst, creditPaise: 0n });
     }
-    if (input.paymentMode === "CREDIT") {
-      ledgerLines.push({
-        accountId: supplier.accountId,
-        partyId: supplier.id,
-        debitPaise: 0n,
-        creditPaise: grandTotal,
-      });
-    } else {
-      if (!input.cashBankAccountId) {
-        throw new Error("Cash/Bank account is required for cash purchase.");
-      }
-      ledgerLines.push({
-        accountId: input.cashBankAccountId,
-        debitPaise: 0n,
-        creditPaise: grandTotal,
-      });
+    if (input.paymentMode !== "CREDIT" && !input.cashBankAccountId) {
+      throw new Error("Cash/Bank account is required for cash purchase.");
     }
+    ledgerLines.push({
+      accountId: supplier.accountId,
+      partyId: supplier.id,
+      debitPaise: 0n,
+      creditPaise: grandTotal,
+    });
 
     const totalPaise = validateVoucherLines(ledgerLines);
     const voucher = await tx.voucher.update({
@@ -1305,6 +1362,41 @@ export async function updateSupplierPurchase(
           },
         });
       }
+    }
+
+    if (input.paymentMode !== "CREDIT" && input.cashBankAccountId) {
+      await postVoucher(
+        {
+          tenantId: input.tenantId,
+          voucherType: "PAYMENT",
+          voucherDate: input.voucherDate,
+          partyId: supplier.id,
+          referenceNo: input.referenceNo,
+          narration: `Counter payment against ${voucher.voucherNumber}`,
+          lines: [
+            {
+              accountId: supplier.accountId,
+              partyId: supplier.id,
+              debitPaise: grandTotal,
+              creditPaise: 0n,
+            },
+            {
+              accountId: input.cashBankAccountId,
+              debitPaise: 0n,
+              creditPaise: grandTotal,
+            },
+          ],
+          allocations: [
+            {
+              targetVoucherId: voucher.id,
+              partyId: supplier.id,
+              allocationType: "AGAINST_BILL",
+              amountPaise: grandTotal,
+            },
+          ],
+        },
+        tx
+      );
     }
 
     return voucher;
