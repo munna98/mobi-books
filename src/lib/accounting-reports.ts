@@ -248,15 +248,40 @@ export async function getPendingBills(
       v."id" AS "voucherId",
       v."voucherNumber" AS "voucherNumber",
       v."voucherDate" AS "voucherDate",
-      v."totalPaise"::bigint AS "totalPaise",
-      COALESCE(SUM(ba."amountPaise"), 0)::bigint AS "allocatedPaise"
+      pba."partyAmountPaise"::bigint AS "totalPaise",
+      COALESCE(als."allocatedPaise", 0)::bigint AS "allocatedPaise"
     FROM "vouchers" v
-    LEFT JOIN "bill_allocations" ba ON ba."targetVoucherId" = v."id"
+    JOIN (
+      SELECT
+        le."voucherId",
+        COALESCE(
+          SUM(CASE WHEN ${targetType} = 'SALES' THEN le."debitPaise" ELSE le."creditPaise" END),
+          0
+        )::bigint AS "partyAmountPaise"
+      FROM "ledger_entries" le
+      JOIN "vouchers" v2 ON v2."id" = le."voucherId"
+      JOIN "parties" p2 ON p2."id" = v2."partyId"
+      WHERE v2."tenantId" = ${tenantId}
+        AND v2."partyId" = ${partyId}
+        AND v2."voucherType"::text = ${targetType}
+        AND le."partyId" = v2."partyId"
+        AND le."accountId" = p2."accountId"
+      GROUP BY le."voucherId"
+    ) pba ON pba."voucherId" = v."id"
+    LEFT JOIN (
+      SELECT
+        ba."targetVoucherId" AS "voucherId",
+        COALESCE(SUM(ba."amountPaise"), 0)::bigint AS "allocatedPaise"
+      FROM "bill_allocations" ba
+      WHERE ba."tenantId" = ${tenantId}
+        AND ba."partyId" = ${partyId}
+        AND ba."targetVoucherId" IS NOT NULL
+      GROUP BY ba."targetVoucherId"
+    ) als ON als."voucherId" = v."id"
     WHERE v."tenantId" = ${tenantId}
       AND v."partyId" = ${partyId}
       AND v."voucherType"::text = ${targetType}
-    GROUP BY v."id"
-    HAVING v."totalPaise" > COALESCE(SUM(ba."amountPaise"), 0)
+      AND pba."partyAmountPaise" > COALESCE(als."allocatedPaise", 0)
     ORDER BY v."voucherDate" ASC
   `;
 

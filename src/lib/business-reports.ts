@@ -376,16 +376,40 @@ export async function getOutstandingReport(
         v."voucherType"::text AS "voucherType",
         p."name" AS "partyName",
         p."partyType" AS "partyType",
-        v."totalPaise" AS "totalPaise",
-        COALESCE(SUM(ba."amountPaise"), 0)::bigint AS "allocatedPaise"
+        pba."partyAmountPaise" AS "totalPaise",
+        COALESCE(als."allocatedPaise", 0)::bigint AS "allocatedPaise"
       FROM "vouchers" v
+      JOIN (
+        SELECT
+          le."voucherId",
+          COALESCE(
+            SUM(CASE WHEN v2."voucherType" = 'SALES' THEN le."debitPaise" ELSE le."creditPaise" END),
+            0
+          )::bigint AS "partyAmountPaise"
+        FROM "ledger_entries" le
+        JOIN "vouchers" v2 ON v2."id" = le."voucherId"
+        JOIN "parties" p2 ON p2."id" = v2."partyId"
+        WHERE v2."tenantId" = ${tenantId}
+          AND v2."voucherType" IN ('SALES', 'PURCHASE')
+          AND v2."partyId" IS NOT NULL
+          AND le."partyId" = v2."partyId"
+          AND le."accountId" = p2."accountId"
+        GROUP BY le."voucherId"
+      ) pba ON pba."voucherId" = v."id"
       LEFT JOIN "parties" p ON p."id" = v."partyId"
-      LEFT JOIN "bill_allocations" ba ON ba."targetVoucherId" = v."id"
+      LEFT JOIN (
+        SELECT
+          ba."targetVoucherId" AS "voucherId",
+          COALESCE(SUM(ba."amountPaise"), 0)::bigint AS "allocatedPaise"
+        FROM "bill_allocations" ba
+        WHERE ba."tenantId" = ${tenantId}
+          AND ba."targetVoucherId" IS NOT NULL
+        GROUP BY ba."targetVoucherId"
+      ) als ON als."voucherId" = v."id"
       WHERE v."tenantId" = ${tenantId}
         AND v."voucherType" IN ('SALES', 'PURCHASE')
         AND v."partyId" IS NOT NULL
-      GROUP BY v."id", p."name", p."partyType"
-      HAVING v."totalPaise" > COALESCE(SUM(ba."amountPaise"), 0)
+        AND pba."partyAmountPaise" > COALESCE(als."allocatedPaise", 0)
       ORDER BY v."voucherDate" ASC
     `,
     client.$queryRaw<
