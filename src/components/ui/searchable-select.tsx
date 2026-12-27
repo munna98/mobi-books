@@ -6,6 +6,7 @@ import { CheckIcon, ChevronDownIcon, SearchIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import type { VariantProps } from "class-variance-authority";
 import { Badge, badgeVariants } from "@/components/ui/badge";
+import { focusAdjacentFormElement } from "@/lib/form-navigation";
 
 export interface SearchableSelectOption {
   value: string;
@@ -188,11 +189,21 @@ export function SearchableSelect({
     setOpen(true);
   };
 
-  const selectOption = (opt: SearchableSelectOption) => {
+  const selectOption = (opt: SearchableSelectOption, advanceFocus = false) => {
     if (opt.disabled) return;
     onValueChange(opt.value);
     setOpen(false);
-    triggerRef.current?.focus();
+    if (advanceFocus && triggerRef.current) {
+      requestAnimationFrame(() => {
+        const trigger = triggerRef.current;
+        if (!trigger) return;
+        if (!focusAdjacentFormElement(trigger, 1)) {
+          trigger.focus();
+        }
+      });
+    } else {
+      triggerRef.current?.focus();
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -217,7 +228,7 @@ export function SearchableSelect({
     } else if (e.key === "Enter") {
       e.preventDefault();
       const target = filteredOptions[highlightedIndex];
-      if (target) selectOption(target);
+      if (target) selectOption(target, true);
     }
   };
 

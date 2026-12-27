@@ -5,6 +5,7 @@ import "./globals.css";
 import { AppShellServer } from "@/components/AppShellServer";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { Toaster } from "@/components/ui/toaster";
+import { FormEnterNavigation } from "@/components/FormEnterNavigation";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -74,6 +75,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <AppShellServer>{children}</AppShellServer>
           </Suspense>
           <Toaster />
+          <FormEnterNavigation />
         </ThemeProvider>
       </body>
     </html>

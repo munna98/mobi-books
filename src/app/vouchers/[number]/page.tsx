@@ -508,7 +508,7 @@ export default function VoucherDetailPage() {
             </div>
           )}
 
-          <form onSubmit={handleJump} className="flex items-center gap-2">
+          <form onSubmit={handleJump} data-enter-nav="off" className="flex items-center gap-2">
             <Input
               className="h-9 w-40 sm:w-44 font-mono text-xs"
               value={jumpNumber}
