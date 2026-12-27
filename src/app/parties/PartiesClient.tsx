@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Check, Pencil, Trash2, X } from "lucide-react";
+import { BookOpen, Check, Pencil, Trash2, X } from "lucide-react";
 
 interface Party {
   id: string;
@@ -395,6 +396,13 @@ export function PartiesClient({
                         </div>
                       ) : (
                         <div className="inline-flex gap-1">
+                          <Link
+                            href={`/reports/ledger?partyId=${encodeURIComponent(p.id)}`}
+                            className="inline-flex items-center justify-center h-8 w-8 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground"
+                            title="View Party Ledger Statement"
+                          >
+                            <BookOpen className="w-4 h-4" />
+                          </Link>
                           <Button
                             type="button"
                             size="icon"

@@ -16,6 +16,8 @@ import {
   ReportPageHeader,
   useBusinessReport,
 } from "@/components/reports/BusinessReportShell";
+import { ExportButtons } from "@/components/ExportButtons";
+import { ExportDocument, fmtPaisePdf, paiseToNumber } from "@/lib/export-utils";
 
 interface StockReportData {
   stock: {
@@ -42,6 +44,68 @@ interface StockReportData {
 export default function StockReportPage() {
   const { data, loading, load } = useBusinessReport<StockReportData>("stock");
 
+  function buildExportDoc(): ExportDocument | null {
+    if (!data) return null;
+    return {
+      title: "Stock & Ageing Report",
+      subtitle: "Phone stock ageing and quantity-wise accessory inventory valuation",
+      filename: "stock-ageing-report",
+      orientation: "landscape",
+      meta: [
+        { label: "Phones in Stock", value: String(data.stock.phoneRows.length) },
+        { label: "Accessories", value: String(data.stock.accessoryRows.length) },
+      ],
+      sections: [
+        {
+          title: `Phone Stock & Ageing (${data.stock.phoneRows.length})`,
+          sheetName: "Phone Stock",
+          headers: ["IMEI", "Model", "Type", "Purchase Date", "Age (Days)", "Age Bucket", "Total Cost"],
+          columnAligns: ["left", "left", "left", "left", "right", "left", "right"],
+          rows: data.stock.phoneRows.map((p) => [
+            p.imei,
+            p.model,
+            formatEnumLabel(p.itemType),
+            p.purchaseDate.slice(0, 10),
+            p.ageDays,
+            p.ageBucket,
+            fmtPaisePdf(p.totalCostPaise),
+          ]),
+          excelRows: data.stock.phoneRows.map((p) => [
+            p.imei,
+            p.model,
+            formatEnumLabel(p.itemType),
+            p.purchaseDate.slice(0, 10),
+            p.ageDays,
+            p.ageBucket,
+            paiseToNumber(p.totalCostPaise),
+          ]),
+          emptyMessage: "No phones in stock.",
+        },
+        {
+          title: `Accessory Stock (${data.stock.accessoryRows.length})`,
+          sheetName: "Accessory Stock",
+          headers: ["Item", "SKU", "Qty", "Avg Cost", "Stock Value"],
+          columnAligns: ["left", "left", "right", "right", "right"],
+          rows: data.stock.accessoryRows.map((a) => [
+            a.name,
+            a.sku || "-",
+            a.stockQty,
+            fmtPaisePdf(a.avgCostPaise),
+            fmtPaisePdf(a.totalValuePaise),
+          ]),
+          excelRows: data.stock.accessoryRows.map((a) => [
+            a.name,
+            a.sku || "-",
+            a.stockQty,
+            paiseToNumber(a.avgCostPaise),
+            paiseToNumber(a.totalValuePaise),
+          ]),
+          emptyMessage: "No accessories in stock.",
+        },
+      ],
+    };
+  }
+
   return (
     <div className="space-y-6">
       <ReportPageHeader
@@ -49,6 +113,7 @@ export default function StockReportPage() {
         description="Phone stock ageing and quantity-wise accessory inventory valuation."
         onApply={load}
         loading={loading}
+        actions={<ExportButtons getDocument={buildExportDoc} disabled={!data || loading} />}
       />
 
       {data && (

@@ -6,6 +6,8 @@ import {
   ReportPageHeader,
   useBusinessReport,
 } from "@/components/reports/BusinessReportShell";
+import { ExportButtons } from "@/components/ExportButtons";
+import { ExportDocument, fmtPaisePdf, paiseToNumber } from "@/lib/export-utils";
 
 interface GstReportData {
   gst: {
@@ -33,6 +35,123 @@ export default function GstReportPage() {
   const { data, loading, fromDate, setFromDate, toDate, setToDate, load } =
     useBusinessReport<GstReportData>("gst");
 
+  function buildExportDoc(): ExportDocument | null {
+    if (!data) return null;
+    const { gst } = data;
+    const period =
+      fromDate || toDate ? `${fromDate || "Start"} to ${toDate || "Today"}` : "All Dates";
+    const gstr1Rows = [
+      [
+        "Normal GST - B2B (With GSTIN)",
+        "-",
+        fmtPaisePdf(gst.gstr1.b2b.taxablePaise),
+        fmtPaisePdf(gst.gstr1.b2b.cgstPaise),
+        fmtPaisePdf(gst.gstr1.b2b.sgstPaise),
+        fmtPaisePdf(gst.gstr1.b2b.igstPaise),
+      ],
+      [
+        "Normal GST - B2C",
+        "-",
+        fmtPaisePdf(gst.gstr1.b2c.taxablePaise),
+        fmtPaisePdf(gst.gstr1.b2c.cgstPaise),
+        fmtPaisePdf(gst.gstr1.b2c.sgstPaise),
+        fmtPaisePdf(gst.gstr1.b2c.igstPaise),
+      ],
+      [
+        `Margin Scheme (${gst.gstr1.marginSchemeSeparate.count} bills)`,
+        fmtPaisePdf(gst.gstr1.marginSchemeSeparate.grossPaise),
+        fmtPaisePdf(gst.gstr1.marginSchemeSeparate.totalMarginPaise),
+        fmtPaisePdf(gst.gstr1.marginSchemeSeparate.cgstPaise),
+        fmtPaisePdf(gst.gstr1.marginSchemeSeparate.sgstPaise),
+        fmtPaisePdf("0"),
+      ],
+    ];
+    const gstr1ExcelRows = [
+      [
+        "Normal GST - B2B (With GSTIN)",
+        "-",
+        paiseToNumber(gst.gstr1.b2b.taxablePaise),
+        paiseToNumber(gst.gstr1.b2b.cgstPaise),
+        paiseToNumber(gst.gstr1.b2b.sgstPaise),
+        paiseToNumber(gst.gstr1.b2b.igstPaise),
+      ],
+      [
+        "Normal GST - B2C",
+        "-",
+        paiseToNumber(gst.gstr1.b2c.taxablePaise),
+        paiseToNumber(gst.gstr1.b2c.cgstPaise),
+        paiseToNumber(gst.gstr1.b2c.sgstPaise),
+        paiseToNumber(gst.gstr1.b2c.igstPaise),
+      ],
+      [
+        `Margin Scheme (${gst.gstr1.marginSchemeSeparate.count} bills)`,
+        paiseToNumber(gst.gstr1.marginSchemeSeparate.grossPaise),
+        paiseToNumber(gst.gstr1.marginSchemeSeparate.totalMarginPaise),
+        paiseToNumber(gst.gstr1.marginSchemeSeparate.cgstPaise),
+        paiseToNumber(gst.gstr1.marginSchemeSeparate.sgstPaise),
+        0,
+      ],
+    ];
+
+    const gstr3bRows = [
+      [
+        "Input Tax Credit (Purchases)",
+        fmtPaisePdf(gst.gstr3b.inputItc.cgstPaise),
+        fmtPaisePdf(gst.gstr3b.inputItc.sgstPaise),
+        fmtPaisePdf(gst.gstr3b.inputItc.igstPaise),
+      ],
+      [
+        "Net GST Payable / (Credit)",
+        fmtPaisePdf(gst.gstr3b.netPayable.cgstPaise),
+        fmtPaisePdf(gst.gstr3b.netPayable.sgstPaise),
+        fmtPaisePdf(gst.gstr3b.netPayable.igstPaise),
+      ],
+    ];
+    const gstr3bExcelRows = [
+      [
+        "Input Tax Credit (Purchases)",
+        paiseToNumber(gst.gstr3b.inputItc.cgstPaise),
+        paiseToNumber(gst.gstr3b.inputItc.sgstPaise),
+        paiseToNumber(gst.gstr3b.inputItc.igstPaise),
+      ],
+      [
+        "Net GST Payable / (Credit)",
+        paiseToNumber(gst.gstr3b.netPayable.cgstPaise),
+        paiseToNumber(gst.gstr3b.netPayable.sgstPaise),
+        paiseToNumber(gst.gstr3b.netPayable.igstPaise),
+      ],
+    ];
+
+    return {
+      title: "GSTR-1 & GSTR-3B Tax Report",
+      subtitle: "B2B, B2C, margin scheme sales summary, Input Tax Credit, and net GST payable",
+      filename: "gst-gstr1-gstr3b-report",
+      orientation: "landscape",
+      meta: [
+        { label: "Period", value: period },
+        { label: "GSTIN", value: gst.gstin || (gst.isGstRegistered ? "Configured" : "Unregistered") },
+      ],
+      sections: [
+        {
+          title: "GSTR-1 Ready Summary",
+          sheetName: "GSTR-1",
+          headers: ["Supply Type", "Gross Sales", "Taxable / Margin", "CGST", "SGST", "IGST"],
+          columnAligns: ["left", "right", "right", "right", "right", "right"],
+          rows: gstr1Rows,
+          excelRows: gstr1ExcelRows,
+        },
+        {
+          title: "GSTR-3B Ready Summary (Output - Input ITC)",
+          sheetName: "GSTR-3B",
+          headers: ["Particulars", "CGST", "SGST", "IGST"],
+          columnAligns: ["left", "right", "right", "right"],
+          rows: gstr3bRows,
+          excelRows: gstr3bExcelRows,
+        },
+      ],
+    };
+  }
+
   return (
     <div className="space-y-6">
       <ReportPageHeader
@@ -45,6 +164,7 @@ export default function GstReportPage() {
         onToDateChange={setToDate}
         onApply={load}
         loading={loading}
+        actions={<ExportButtons getDocument={buildExportDoc} disabled={!data || loading} />}
       />
 
       {data && !data.gst.isGstRegistered && (

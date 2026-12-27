@@ -18,6 +18,8 @@ import {
   ReportPageHeader,
   useBusinessReport,
 } from "@/components/reports/BusinessReportShell";
+import { ExportButtons } from "@/components/ExportButtons";
+import { ExportDocument, fmtPaisePdf, paiseToNumber } from "@/lib/export-utils";
 
 interface ItemMarginRow {
   id: string;
@@ -68,6 +70,108 @@ export default function SalesReportPage() {
     return rows.filter((r) => r.itemType === streamFilter);
   }, [data?.itemMargins, streamFilter]);
 
+  function buildExportDoc(): ExportDocument | null {
+    if (!data) return null;
+    const period =
+      fromDate || toDate ? `${fromDate || "Start"} to ${toDate || "Today"}` : "All Dates";
+    return {
+      title: "Sales & Margins Report",
+      subtitle: "Sales by item stream and per-item / per-IMEI margin breakdown",
+      filename: "sales-margins-report",
+      orientation: "landscape",
+      meta: [
+        { label: "Period", value: period },
+        { label: "Stream Filter", value: streamFilter },
+      ],
+      sections: [
+        {
+          title: "Sales by Stream",
+          sheetName: "Sales by Stream",
+          headers: ["Stream", "Qty", "Taxable Value", "GST", "Gross Value", "Est. Profit"],
+          columnAligns: ["left", "right", "right", "right", "right", "right"],
+          rows: data.salesByType.map((r) => [
+            formatEnumLabel(r.itemType),
+            r.qty,
+            fmtPaisePdf(r.taxablePaise),
+            fmtPaisePdf(r.gstPaise),
+            fmtPaisePdf(r.grossPaise),
+            fmtPaisePdf(r.profitPaise),
+          ]),
+          excelRows: data.salesByType.map((r) => [
+            formatEnumLabel(r.itemType),
+            r.qty,
+            paiseToNumber(r.taxablePaise),
+            paiseToNumber(r.gstPaise),
+            paiseToNumber(r.grossPaise),
+            paiseToNumber(r.profitPaise),
+          ]),
+          emptyMessage: "No sales in this period.",
+        },
+        {
+          title: `Item & IMEI Margin Breakdown (${streamFilter})`,
+          sheetName: "Item Margins",
+          headers: [
+            "Date",
+            "Bill No.",
+            "Stream",
+            "Model",
+            "IMEI",
+            "Qty",
+            "Cost",
+            "Sold Price",
+            "GST",
+            "Margin / Net Profit",
+          ],
+          columnAligns: [
+            "left",
+            "left",
+            "left",
+            "left",
+            "left",
+            "right",
+            "right",
+            "right",
+            "right",
+            "right",
+          ],
+          rows: filteredMargins.map((u) => {
+            const isUsed = u.itemType === "USED_PHONE";
+            const primaryMargin = isUsed ? u.marginPaise : u.netProfitPaise;
+            return [
+              u.saleDate.slice(0, 10),
+              u.voucherNumber,
+              formatEnumLabel(u.itemType),
+              u.model,
+              u.imei || "-",
+              u.quantity,
+              fmtPaisePdf(u.totalCostPaise),
+              fmtPaisePdf(u.sellingPricePaise),
+              fmtPaisePdf(u.gstPaise),
+              fmtPaisePdf(primaryMargin),
+            ];
+          }),
+          excelRows: filteredMargins.map((u) => {
+            const isUsed = u.itemType === "USED_PHONE";
+            const primaryMargin = isUsed ? u.marginPaise : u.netProfitPaise;
+            return [
+              u.saleDate.slice(0, 10),
+              u.voucherNumber,
+              formatEnumLabel(u.itemType),
+              u.model,
+              u.imei || "-",
+              u.quantity,
+              paiseToNumber(u.totalCostPaise),
+              paiseToNumber(u.sellingPricePaise),
+              paiseToNumber(u.gstPaise),
+              paiseToNumber(primaryMargin),
+            ];
+          }),
+          emptyMessage: "No sales found for the selected stream and date range.",
+        },
+      ],
+    };
+  }
+
   return (
     <div className="space-y-6">
       <ReportPageHeader
@@ -80,6 +184,7 @@ export default function SalesReportPage() {
         onToDateChange={setToDate}
         onApply={load}
         loading={loading}
+        actions={<ExportButtons getDocument={buildExportDoc} disabled={!data || loading} />}
       />
 
       {data && (

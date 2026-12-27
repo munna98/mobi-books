@@ -7,6 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatEnumLabel } from "@/lib/utils";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { ExportButtons } from "@/components/ExportButtons";
+import {
+  ExportDocument,
+  fmtBalancePdf,
+  fmtPaisePdf,
+  paiseToNumber,
+} from "@/lib/export-utils";
 import {
   Table,
   TableBody,
@@ -26,6 +33,7 @@ interface Account {
 interface Party {
   id: string;
   name: string;
+  accountId?: string;
 }
 
 interface StatementRow {
@@ -71,14 +79,30 @@ export default function LedgerStatementPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const qAccountId = sp.get("accountId") || "";
+    const qPartyId = sp.get("partyId") || "";
+
     Promise.all([
       fetch("/api/accounts").then((r) => r.json()),
       fetch("/api/parties").then((r) => r.json()),
     ]).then(([accData, partyData]) => {
       const accs: Account[] = accData.accounts ?? [];
+      const partyList: Party[] = partyData.parties ?? [];
       setAccounts(accs);
-      if (accs.length > 0) setAccountId(accs[0].id);
-      setParties(partyData.parties ?? []);
+      setParties(partyList);
+
+      if (qPartyId) {
+        const matchedParty = partyList.find((p) => p.id === qPartyId);
+        const resolvedAccountId = qAccountId || matchedParty?.accountId || "";
+        if (resolvedAccountId) setAccountId(resolvedAccountId);
+        else if (accs.length > 0) setAccountId(accs[0].id);
+        setPartyId(qPartyId);
+      } else if (qAccountId) {
+        setAccountId(qAccountId);
+      } else if (accs.length > 0) {
+        setAccountId(accs[0].id);
+      }
     });
   }, []);
 
@@ -103,11 +127,72 @@ export default function LedgerStatementPage() {
   }, [loadStatement]);
 
   const selectedAccount = accounts.find((a) => a.id === accountId);
+  const selectedParty = parties.find((p) => p.id === partyId);
+
+  function buildExportDoc(): ExportDocument | null {
+    if (!statement || !selectedAccount) return null;
+    const isParty = Boolean(selectedParty);
+    const title = isParty
+      ? `Party Ledger Statement — ${selectedParty!.name}`
+      : `Ledger Statement — ${selectedAccount.code} ${selectedAccount.name}`;
+    const safeName = (isParty ? selectedParty!.name : selectedAccount.name)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    const period =
+      fromDate || toDate ? `${fromDate || "Start"} to ${toDate || "Today"}` : "All Dates";
+
+    return {
+      title,
+      subtitle: "Account & Party transaction history with running Dr/Cr balance",
+      filename: `ledger-statement-${safeName || "report"}`,
+      orientation: "landscape",
+      meta: [
+        { label: "Account", value: `${selectedAccount.code} — ${selectedAccount.name}` },
+        ...(selectedParty ? [{ label: "Party", value: selectedParty.name }] : []),
+        { label: "Period", value: period },
+        { label: "Opening Balance", value: fmtBalancePdf(statement.openingBalancePaise) },
+        { label: "Closing Balance", value: fmtBalancePdf(statement.closingBalancePaise) },
+      ],
+      sections: [
+        {
+          title: "Transactions",
+          sheetName: "Ledger Statement",
+          headers: ["Date", "Voucher No.", "Type", "Party / Narration", "Debit", "Credit", "Balance"],
+          columnAligns: ["left", "left", "left", "left", "right", "right", "right"],
+          rows: statement.rows.map((r) => [
+            r.voucherDate.slice(0, 10),
+            r.voucherNumber,
+            formatEnumLabel(r.voucherType),
+            `${r.partyName ? `${r.partyName} — ` : ""}${r.narration || "-"}`,
+            fmtPaisePdf(r.debitPaise, true),
+            fmtPaisePdf(r.creditPaise, true),
+            fmtBalancePdf(r.runningBalancePaise),
+          ]),
+          excelRows: statement.rows.map((r) => [
+            r.voucherDate.slice(0, 10),
+            r.voucherNumber,
+            formatEnumLabel(r.voucherType),
+            `${r.partyName ? `${r.partyName} — ` : ""}${r.narration || "-"}`,
+            paiseToNumber(r.debitPaise),
+            paiseToNumber(r.creditPaise),
+            fmtBalancePdf(r.runningBalancePaise),
+          ]),
+          summary: [
+            { label: "Opening Balance", value: fmtBalancePdf(statement.openingBalancePaise) },
+            { label: "Closing Balance", value: fmtBalancePdf(statement.closingBalancePaise) },
+          ],
+          emptyMessage: "No entries in this period.",
+        },
+      ],
+    };
+  }
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Ledger Statement</h1>
+        <ExportButtons getDocument={buildExportDoc} disabled={!statement || loading} />
       </div>
 
       <Card>

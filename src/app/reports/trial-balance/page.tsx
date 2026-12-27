@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { ExportButtons } from "@/components/ExportButtons";
+import { ExportDocument, fmtPaisePdf, paiseToNumber } from "@/lib/export-utils";
 import {
   Table,
   TableBody,
@@ -64,10 +66,55 @@ export default function TrialBalancePage() {
 
   const isZero = tb ? BigInt(tb.netDifferencePaise) === 0n : true;
 
+  function buildExportDoc(): ExportDocument | null {
+    if (!tb) return null;
+    return {
+      title: "Trial Balance",
+      subtitle: "Closing Debit and Credit balances across all active accounts",
+      filename: `trial-balance-${asOf || "latest"}`,
+      meta: [
+        { label: "As Of", value: asOf || "Latest" },
+        {
+          label: "Status",
+          value: isZero ? "Balanced (Net Diff: Rs. 0.00)" : `Mismatch (${fmtPaisePdf(tb.netDifferencePaise)})`,
+        },
+      ],
+      sections: [
+        {
+          title: "Account Balances",
+          sheetName: "Trial Balance",
+          headers: ["Code", "Account", "Type", "Debit", "Credit"],
+          columnAligns: ["left", "left", "left", "right", "right"],
+          rows: tb.rows.map((r) => [
+            r.code,
+            r.name,
+            r.accountType,
+            fmtPaisePdf(r.closingDebitPaise, true),
+            fmtPaisePdf(r.closingCreditPaise, true),
+          ]),
+          excelRows: tb.rows.map((r) => [
+            r.code,
+            r.name,
+            r.accountType,
+            paiseToNumber(r.closingDebitPaise),
+            paiseToNumber(r.closingCreditPaise),
+          ]),
+          summary: [
+            { label: "Total Debit", value: fmtPaisePdf(tb.totalClosingDebitPaise) },
+            { label: "Total Credit", value: fmtPaisePdf(tb.totalClosingCreditPaise) },
+            { label: "Net Difference", value: fmtPaisePdf(tb.netDifferencePaise) },
+          ],
+          emptyMessage: "No posted transactions yet.",
+        },
+      ],
+    };
+  }
+
   return (
     <div className="space-y-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Trial Balance</h1>
+        <ExportButtons getDocument={buildExportDoc} disabled={!tb || loading} />
       </div>
 
       <Card>

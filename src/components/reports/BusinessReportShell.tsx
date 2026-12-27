@@ -80,6 +80,7 @@ interface ReportPageHeaderProps {
   onToDateChange?: (v: string) => void;
   onApply?: () => void;
   loading?: boolean;
+  actions?: React.ReactNode;
 }
 
 export function ReportPageHeader({
@@ -91,6 +92,7 @@ export function ReportPageHeader({
   onToDateChange,
   onApply,
   loading = false,
+  actions,
 }: ReportPageHeaderProps) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
@@ -104,37 +106,40 @@ export function ReportPageHeader({
         </Link>
         <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
       </div>
-      {showDateFilter ? (
-        <div className="flex gap-2 items-end">
-          <div>
-            <Label className="text-xs">From</Label>
-            <Input
-              type="date"
-              className="h-9"
-              value={fromDate}
-              onChange={(e) => onFromDateChange?.(e.target.value)}
-            />
-          </div>
-          <div>
-            <Label className="text-xs">To</Label>
-            <Input
-              type="date"
-              className="h-9"
-              value={toDate}
-              onChange={(e) => onToDateChange?.(e.target.value)}
-            />
-          </div>
-          <Button size="sm" className="h-9" onClick={onApply} disabled={loading}>
-            {loading ? "Loading..." : "Apply"}
-          </Button>
-        </div>
-      ) : (
-        onApply && (
-          <Button size="sm" className="h-9" onClick={onApply} disabled={loading}>
-            {loading ? "Loading..." : "Refresh"}
-          </Button>
-        )
-      )}
+      <div className="flex flex-wrap gap-2 items-end">
+        {showDateFilter ? (
+          <>
+            <div>
+              <Label className="text-xs">From</Label>
+              <Input
+                type="date"
+                className="h-9"
+                value={fromDate}
+                onChange={(e) => onFromDateChange?.(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label className="text-xs">To</Label>
+              <Input
+                type="date"
+                className="h-9"
+                value={toDate}
+                onChange={(e) => onToDateChange?.(e.target.value)}
+              />
+            </div>
+            <Button size="sm" className="h-9" onClick={onApply} disabled={loading}>
+              {loading ? "Loading..." : "Apply"}
+            </Button>
+          </>
+        ) : (
+          onApply && (
+            <Button size="sm" className="h-9" onClick={onApply} disabled={loading}>
+              {loading ? "Loading..." : "Refresh"}
+            </Button>
+          )
+        )}
+        {actions}
+      </div>
     </div>
   );
 }

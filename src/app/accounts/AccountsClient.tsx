@@ -17,6 +17,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Check, Pencil, Trash2, X } from "lucide-react";
+import { ExportButtons } from "@/components/ExportButtons";
+import { ExportDocument } from "@/lib/export-utils";
 
 interface Account {
   id: string;
@@ -161,10 +163,46 @@ export function AccountsClient({
       ? accounts
       : accounts.filter((a) => a.accountType === filterType);
 
+  function buildExportDoc(): ExportDocument {
+    return {
+      title: "Chart of Accounts (Ledgers)",
+      subtitle: "All configured ledger accounts and sub-groups",
+      filename: `accounts-${filterType.toLowerCase()}`,
+      meta: [
+        { label: "Filter", value: filterType },
+        { label: "Total Accounts", value: String(filtered.length) },
+      ],
+      sections: [
+        {
+          title: `Ledger Accounts (${filterType})`,
+          sheetName: "Accounts",
+          headers: ["Code", "Account Name", "Type", "Sub-Group", "Flags"],
+          rows: filtered.map((acc) => {
+            const flags = [
+              acc.isSystem ? "System" : "",
+              acc.isPartyControl ? "Party Control" : "",
+            ]
+              .filter(Boolean)
+              .join(", ") || "Custom";
+            return [
+              acc.code,
+              acc.name,
+              acc.accountType,
+              formatEnumLabel(acc.subGroup),
+              flags,
+            ];
+          }),
+          emptyMessage: "No accounts found.",
+        },
+      ],
+    };
+  }
+
   return (
     <div className="space-y-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Ledgers</h1>
+        <ExportButtons getDocument={buildExportDoc} disabled={filtered.length === 0} />
       </div>
 
       <Card>

@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { formatEnumLabel } from "@/lib/utils";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { ExportButtons } from "@/components/ExportButtons";
+import { ExportDocument, fmtPaisePdf, paiseToNumber } from "@/lib/export-utils";
 import {
   Table,
   TableBody,
@@ -76,10 +78,75 @@ export default function DayBookPage() {
     load();
   }, [load]);
 
+  function buildExportDoc(): ExportDocument | null {
+    const period =
+      fromDate || toDate ? `${fromDate || "Start"} to ${toDate || "Today"}` : "All Dates";
+    const pdfRows: (string | number)[][] = [];
+    const excelRows: (string | number)[][] = [];
+
+    for (const v of vouchers) {
+      for (const le of v.ledgerEntries) {
+        pdfRows.push([
+          v.voucherDate.slice(0, 10),
+          v.voucherNumber,
+          formatEnumLabel(v.voucherType),
+          `${le.account.code} ${le.account.name}`,
+          le.party?.name || v.party?.name || "-",
+          fmtPaisePdf(le.debitPaise, true),
+          fmtPaisePdf(le.creditPaise, true),
+          v.narration || "-",
+        ]);
+        excelRows.push([
+          v.voucherDate.slice(0, 10),
+          v.voucherNumber,
+          formatEnumLabel(v.voucherType),
+          `${le.account.code} ${le.account.name}`,
+          le.party?.name || v.party?.name || "-",
+          paiseToNumber(le.debitPaise),
+          paiseToNumber(le.creditPaise),
+          v.narration || "-",
+        ]);
+      }
+    }
+
+    return {
+      title: "Day Book",
+      subtitle: "Chronological register of posted vouchers and their Debit/Credit lines",
+      filename: `day-book-${fromDate || "all"}-to-${toDate || "all"}`,
+      orientation: "landscape",
+      meta: [
+        { label: "Period", value: period },
+        { label: "Voucher Type", value: voucherType ? formatEnumLabel(voucherType) : "All Types" },
+        { label: "Vouchers", value: String(vouchers.length) },
+      ],
+      sections: [
+        {
+          title: `Day Book Entries (${vouchers.length} vouchers)`,
+          sheetName: "Day Book",
+          headers: [
+            "Date",
+            "Voucher No.",
+            "Type",
+            "Account",
+            "Party",
+            "Debit",
+            "Credit",
+            "Narration",
+          ],
+          columnAligns: ["left", "left", "left", "left", "left", "right", "right", "left"],
+          rows: pdfRows,
+          excelRows,
+          emptyMessage: "No vouchers found in this date range.",
+        },
+      ],
+    };
+  }
+
   return (
     <div className="space-y-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Day Book</h1>
+        <ExportButtons getDocument={buildExportDoc} disabled={loading || vouchers.length === 0} />
       </div>
 
       <Card>

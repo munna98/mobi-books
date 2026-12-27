@@ -7,6 +7,8 @@ import {
   ReportPageHeader,
   useBusinessReport,
 } from "@/components/reports/BusinessReportShell";
+import { ExportButtons } from "@/components/ExportButtons";
+import { ExportDocument, fmtPaisePdf, paiseToNumber } from "@/lib/export-utils";
 
 interface AccountAmountRow {
   code: string;
@@ -36,6 +38,69 @@ interface FinancialsReportData {
 export default function FinancialsReportPage() {
   const { data, loading, load } = useBusinessReport<FinancialsReportData>("financials");
 
+  function buildExportDoc(): ExportDocument | null {
+    if (!data) return null;
+    const { pnl, balanceSheet } = data.financials;
+    const pnlRows = [
+      ...pnl.incomeRows.map((r) => ["Income", r.code, r.name, fmtPaisePdf(r.amountPaise)]),
+      ...pnl.expenseRows.map((r) => ["Expense", r.code, r.name, fmtPaisePdf(r.amountPaise)]),
+    ];
+    const pnlExcelRows = [
+      ...pnl.incomeRows.map((r) => ["Income", r.code, r.name, paiseToNumber(r.amountPaise)]),
+      ...pnl.expenseRows.map((r) => ["Expense", r.code, r.name, paiseToNumber(r.amountPaise)]),
+    ];
+
+    const bsRows = [
+      ...balanceSheet.assetRows.map((r) => ["Asset", r.code, r.name, fmtPaisePdf(r.amountPaise)]),
+      ...balanceSheet.liabilityRows.map((r) => ["Liability", r.code, r.name, fmtPaisePdf(r.amountPaise)]),
+      ...balanceSheet.equityRows.map((r) => ["Equity", r.code, r.name, fmtPaisePdf(r.amountPaise)]),
+      ["Equity", "-", "Current Period Profit", fmtPaisePdf(balanceSheet.netProfitPaise)],
+    ];
+    const bsExcelRows = [
+      ...balanceSheet.assetRows.map((r) => ["Asset", r.code, r.name, paiseToNumber(r.amountPaise)]),
+      ...balanceSheet.liabilityRows.map((r) => ["Liability", r.code, r.name, paiseToNumber(r.amountPaise)]),
+      ...balanceSheet.equityRows.map((r) => ["Equity", r.code, r.name, paiseToNumber(r.amountPaise)]),
+      ["Equity", "-", "Current Period Profit", paiseToNumber(balanceSheet.netProfitPaise)],
+    ];
+
+    return {
+      title: "Profit & Loss and Balance Sheet",
+      subtitle: "Financial statements from posted ledger balances",
+      filename: "financials-pnl-balance-sheet",
+      sections: [
+        {
+          title: "Profit & Loss Statement",
+          sheetName: "Profit & Loss",
+          headers: ["Category", "Code", "Account", "Amount"],
+          columnAligns: ["left", "left", "left", "right"],
+          rows: pnlRows,
+          excelRows: pnlExcelRows,
+          summary: [
+            { label: "Net Profit / (Loss)", value: fmtPaisePdf(pnl.netProfitPaise) },
+          ],
+          emptyMessage: "No P&L entries.",
+        },
+        {
+          title: "Balance Sheet",
+          sheetName: "Balance Sheet",
+          headers: ["Category", "Code", "Account", "Amount"],
+          columnAligns: ["left", "left", "left", "right"],
+          rows: bsRows,
+          excelRows: bsExcelRows,
+          summary: [
+            { label: "Total Assets", value: fmtPaisePdf(balanceSheet.totalAssetsPaise) },
+            {
+              label: "Total Liabilities & Equity",
+              value: fmtPaisePdf(balanceSheet.totalLiabilitiesAndEquityPaise),
+            },
+            { label: "Difference", value: fmtPaisePdf(balanceSheet.differencePaise) },
+          ],
+          emptyMessage: "No Balance Sheet entries.",
+        },
+      ],
+    };
+  }
+
   return (
     <div className="space-y-6">
       <ReportPageHeader
@@ -43,6 +108,7 @@ export default function FinancialsReportPage() {
         description="Profit & Loss statement and Balance Sheet from posted ledger balances."
         onApply={load}
         loading={loading}
+        actions={<ExportButtons getDocument={buildExportDoc} disabled={!data || loading} />}
       />
 
       {data && (

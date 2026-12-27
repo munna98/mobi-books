@@ -16,6 +16,8 @@ import {
   ReportPageHeader,
   useBusinessReport,
 } from "@/components/reports/BusinessReportShell";
+import { ExportButtons } from "@/components/ExportButtons";
+import { ExportDocument, fmtPaisePdf, paiseToNumber } from "@/lib/export-utils";
 
 interface RepairsReportData {
   repairsAndReturns: {
@@ -46,6 +48,60 @@ const STATUS_VARIANTS: Record<string, "success" | "info" | "warning" | "neutral"
 export default function RepairsReportPage() {
   const { data, loading, load } = useBusinessReport<RepairsReportData>("repairs");
 
+  function buildExportDoc(): ExportDocument | null {
+    if (!data) return null;
+    const { repairs, returns } = data.repairsAndReturns;
+    return {
+      title: "Repairs & Returns Report",
+      subtitle: "Repair job register and customer/supplier return vouchers",
+      filename: "repairs-returns-report",
+      meta: [
+        { label: "Repair Jobs", value: String(repairs.length) },
+        { label: "Return Vouchers", value: String(returns.length) },
+      ],
+      sections: [
+        {
+          title: `Repair Job Report (${repairs.length})`,
+          sheetName: "Repair Jobs",
+          headers: ["Job No.", "Device Model", "Status", "Billed Amount"],
+          columnAligns: ["left", "left", "left", "right"],
+          rows: repairs.map((j) => [
+            j.jobNumber,
+            j.deviceModel,
+            formatEnumLabel(j.status),
+            fmtPaisePdf(j.serviceChargePaise),
+          ]),
+          excelRows: repairs.map((j) => [
+            j.jobNumber,
+            j.deviceModel,
+            formatEnumLabel(j.status),
+            paiseToNumber(j.serviceChargePaise),
+          ]),
+          emptyMessage: "No repair jobs found.",
+        },
+        {
+          title: `Returns Report (${returns.length})`,
+          sheetName: "Returns",
+          headers: ["Voucher No.", "Type", "Date", "Amount"],
+          columnAligns: ["left", "left", "left", "right"],
+          rows: returns.map((r) => [
+            r.voucherNumber,
+            formatEnumLabel(r.voucherType),
+            r.voucherDate.slice(0, 10),
+            fmtPaisePdf(r.totalPaise),
+          ]),
+          excelRows: returns.map((r) => [
+            r.voucherNumber,
+            formatEnumLabel(r.voucherType),
+            r.voucherDate.slice(0, 10),
+            paiseToNumber(r.totalPaise),
+          ]),
+          emptyMessage: "No return vouchers found.",
+        },
+      ],
+    };
+  }
+
   return (
     <div className="space-y-6">
       <ReportPageHeader
@@ -53,6 +109,7 @@ export default function RepairsReportPage() {
         description="Repair job register and customer/supplier return vouchers."
         onApply={load}
         loading={loading}
+        actions={<ExportButtons getDocument={buildExportDoc} disabled={!data || loading} />}
       />
 
       {data && (

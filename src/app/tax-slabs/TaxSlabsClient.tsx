@@ -17,6 +17,8 @@ import {
 import { ArrowRightLeft, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { formatEnumLabel } from "@/lib/utils";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { ExportButtons } from "@/components/ExportButtons";
+import { ExportDocument } from "@/lib/export-utils";
 
 type TaxScheme = "NORMAL" | "MARGIN_SCHEME" | "EXEMPT";
 
@@ -223,10 +225,47 @@ export function TaxSlabsClient({
     }
   }
 
+  function buildExportDoc(): ExportDocument {
+    return {
+      title: "Tax Slabs & GST Rules",
+      subtitle: "Configured GST rates, schemes, and linked item counts",
+      filename: "tax-slabs",
+      meta: [{ label: "Total Slabs", value: String(slabs.length) }],
+      sections: [
+        {
+          title: "Configured Tax Slabs",
+          sheetName: "Tax Slabs",
+          headers: ["Code", "Name", "Scheme", "Rate (%)", "Linked Items", "Status", "Notes"],
+          columnAligns: ["left", "left", "left", "right", "right", "left", "left"],
+          rows: slabs.map((s) => [
+            s.code,
+            s.name,
+            formatEnumLabel(s.scheme),
+            `${(s.rateBps / 100).toFixed(2)}%`,
+            s._count.items,
+            s.isActive ? "Active" : "Inactive",
+            s.description || "-",
+          ]),
+          excelRows: slabs.map((s) => [
+            s.code,
+            s.name,
+            formatEnumLabel(s.scheme),
+            Number((s.rateBps / 100).toFixed(2)),
+            s._count.items,
+            s.isActive ? "Active" : "Inactive",
+            s.description || "-",
+          ]),
+          emptyMessage: "No tax slabs configured.",
+        },
+      ],
+    };
+  }
+
   return (
     <div className="space-y-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Tax Slabs &amp; Policy Migration</h1>
+        <ExportButtons getDocument={buildExportDoc} disabled={slabs.length === 0} />
       </div>
 
       {(error || success) && (
