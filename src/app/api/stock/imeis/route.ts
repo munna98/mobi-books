@@ -11,6 +11,7 @@ export async function GET(req: NextRequest) {
   try {
     const status = req.nextUrl.searchParams.get("status") as ImeiStatus | null;
     const itemType = req.nextUrl.searchParams.get("itemType") as ItemType | null;
+    const itemMasterId = req.nextUrl.searchParams.get("itemMasterId");
     const compact = req.nextUrl.searchParams.get("compact") === "1";
 
     if (compact) {
@@ -19,6 +20,7 @@ export async function GET(req: NextRequest) {
           tenantId: session.tenantId,
           ...(status ? { status } : {}),
           ...(itemType ? { itemType } : {}),
+          ...(itemMasterId ? { itemMasterId } : {}),
         },
         select: {
           id: true,
@@ -46,6 +48,7 @@ export async function GET(req: NextRequest) {
         tenantId: session.tenantId,
         ...(status ? { status } : {}),
         ...(itemType ? { itemType } : {}),
+        ...(itemMasterId ? { itemMasterId } : {}),
       },
       include: {
         itemMaster: {

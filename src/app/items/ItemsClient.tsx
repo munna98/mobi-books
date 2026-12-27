@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,7 @@ import {
 import {
   Check,
   Copy,
+  Eye,
   Headphones,
   Pencil,
   RefreshCw,
@@ -56,6 +58,18 @@ interface Item {
   stockQty: number;
   defaultSalePaise: string | null;
   _count: { phoneUnits: number };
+}
+
+interface StockUnitDetail {
+  id: string;
+  imei: string;
+  imei2?: string | null;
+  color: string | null;
+  purchaseCostPaise: string;
+  refurbCostPaise: string;
+  salePricePaise: string | null;
+  conditionNotes?: string | null;
+  purchaseVoucher?: { voucherNumber: string; voucherDate: string } | null;
 }
 
 const TYPE_CONFIG: Record<
@@ -148,6 +162,7 @@ export function ItemsClient({
   const [items, setItems] = useState<Item[]>(initialItems ?? []);
   const [slabs, setSlabs] = useState<TaxSlabOption[]>(initialSlabs ?? []);
   const [filterType, setFilterType] = useState<"ALL" | ItemTypeKey>("ALL");
+  const [inStockOnly, setInStockOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [activeType, setActiveType] = useState<ItemTypeKey | null>(null);
@@ -180,6 +195,12 @@ export function ItemsClient({
   // Inline clone confirmation state
   const [cloningId, setCloningId] = useState<string | null>(null);
   const [cloneSaving, setCloneSaving] = useState(false);
+
+  // Stock unit detail modal state
+  const [stockModalItem, setStockModalItem] = useState<Item | null>(null);
+  const [stockUnits, setStockUnits] = useState<StockUnitDetail[]>([]);
+  const [stockUnitsLoading, setStockUnitsLoading] = useState(false);
+  const [stockUnitsError, setStockUnitsError] = useState<string | null>(null);
 
   const cfg = activeType ? TYPE_CONFIG[activeType] : null;
 
@@ -444,9 +465,40 @@ export function ItemsClient({
     }
   }
 
+  async function openStockModal(item: Item) {
+    setStockModalItem(item);
+    setStockUnits([]);
+    setStockUnitsError(null);
+    setStockUnitsLoading(true);
+    try {
+      const res = await fetch(
+        `/api/stock/imeis?status=IN_STOCK&itemMasterId=${encodeURIComponent(item.id)}`
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setStockUnitsError(data.error || "Failed to load available units");
+      } else {
+        setStockUnits(data.units ?? []);
+      }
+    } catch {
+      setStockUnitsError("Failed to load available units");
+    } finally {
+      setStockUnitsLoading(false);
+    }
+  }
+
   const q = searchQuery.trim().toLowerCase();
   const filtered = items.filter((i) => {
     if (filterType !== "ALL" && i.itemType !== filterType) return false;
+    if (inStockOnly) {
+      const stockCount =
+        i.itemType === "ACCESSORY"
+          ? i.stockQty
+          : i.itemType === "SERVICE"
+            ? 0
+            : i._count.phoneUnits;
+      if (stockCount <= 0) return false;
+    }
     if (!q) return true;
     const haystack = [i.name, i.brand, i.model, i.sku, i.barcode]
       .filter(Boolean)
@@ -688,6 +740,14 @@ export function ItemsClient({
                   {formatEnumLabel(t)}
                 </Button>
               ))}
+              <Button
+                type="button"
+                size="sm"
+                variant={inStockOnly ? "default" : "outline"}
+                onClick={() => setInStockOnly((v) => !v)}
+              >
+                In Stock Only
+              </Button>
             </div>
           </div>
         </CardHeader>
@@ -825,11 +885,25 @@ export function ItemsClient({
                       )}
                     </TableCell>
                     <TableCell className="text-right font-semibold">
-                      {item.itemType === "ACCESSORY"
-                        ? `${item.stockQty} pcs`
-                        : item.itemType === "SERVICE"
-                        ? "—"
-                        : `${item._count.phoneUnits} units`}
+                      {item.itemType === "ACCESSORY" ? (
+                        <span className={item.stockQty > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground font-normal"}>
+                          {item.stockQty} pcs
+                        </span>
+                      ) : item.itemType === "SERVICE" ? (
+                        <span className="text-muted-foreground font-normal">—</span>
+                      ) : item._count.phoneUnits > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => openStockModal(item)}
+                          className="inline-flex items-center gap-1 text-primary hover:underline cursor-pointer"
+                          title="View available IMEIs and rates"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>{item._count.phoneUnits} units</span>
+                        </button>
+                      ) : (
+                        <span className="text-muted-foreground font-normal">0 units</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       {isEditing ? (
@@ -961,6 +1035,131 @@ export function ItemsClient({
           </Table>
         </CardContent>
       </Card>
+
+      {stockModalItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setStockModalItem(null)}
+        >
+          <div
+            className="w-full max-w-3xl rounded-xl border bg-background shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b px-5 py-3.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold">{stockModalItem.name}</h2>
+                <Badge variant={stockModalItem.itemType === "USED_PHONE" ? "warning" : "info"}>
+                  {formatEnumLabel(stockModalItem.itemType)}
+                </Badge>
+                <Badge variant="outline">
+                  {stockUnitsLoading
+                    ? "Loading..."
+                    : `${stockUnits.length} in stock`}
+                </Badge>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/stock"
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  Open Stock Page →
+                </Link>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => setStockModalItem(null)}
+                  title="Close"
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+
+            <div className="max-h-[65vh] overflow-auto p-4">
+              {stockUnitsError ? (
+                <p className="text-sm text-destructive">{stockUnitsError}</p>
+              ) : stockUnitsLoading ? (
+                <p className="text-sm text-muted-foreground py-6 text-center">
+                  Loading available units...
+                </p>
+              ) : stockUnits.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-6 text-center">
+                  No units currently in stock.
+                </p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>IMEI</TableHead>
+                      <TableHead>Color</TableHead>
+                      <TableHead className="text-right">Buy Cost</TableHead>
+                      <TableHead className="text-right">Total Cost</TableHead>
+                      <TableHead className="text-right">Sales Rate</TableHead>
+                      <TableHead>Purchase Bill</TableHead>
+                      <TableHead>Notes</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {stockUnits.map((u) => {
+                      const totalCostPaise = (
+                        BigInt(u.purchaseCostPaise) + BigInt(u.refurbCostPaise)
+                      ).toString();
+                      const effectiveSale =
+                        u.salePricePaise ?? stockModalItem.defaultSalePaise;
+                      const isFallback =
+                        !u.salePricePaise && Boolean(stockModalItem.defaultSalePaise);
+                      return (
+                        <TableRow key={u.id}>
+                          <TableCell className="font-mono text-xs">{u.imei}</TableCell>
+                          <TableCell className="text-xs">
+                            {u.color || "—"}
+                          </TableCell>
+                          <TableCell className="text-right text-xs tabular-nums">
+                            {fmtRupees(u.purchaseCostPaise)}
+                          </TableCell>
+                          <TableCell className="text-right text-xs font-medium tabular-nums">
+                            {fmtRupees(totalCostPaise)}
+                          </TableCell>
+                          <TableCell className="text-right text-xs font-semibold tabular-nums">
+                            {effectiveSale ? (
+                              <span>
+                                {fmtRupees(effectiveSale)}
+                                {isFallback && (
+                                  <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                                    (default)
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                          </TableCell>
+                          <TableCell className="text-xs font-mono">
+                            {u.purchaseVoucher?.voucherNumber ? (
+                              <Link
+                                href={`/vouchers/${encodeURIComponent(u.purchaseVoucher.voucherNumber)}`}
+                                className="text-primary hover:underline"
+                              >
+                                {u.purchaseVoucher.voucherNumber}
+                              </Link>
+                            ) : (
+                              "—"
+                            )}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground max-w-[160px] truncate">
+                            {u.conditionNotes || "—"}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
