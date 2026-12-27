@@ -76,6 +76,7 @@ export async function getCachedInStockPhonesForBilling(tenantId: string) {
       itemType: true,
       purchaseCostPaise: true,
       refurbCostPaise: true,
+      salePricePaise: true,
       itemMaster: {
         select: {
           name: true,
@@ -93,6 +94,7 @@ export async function getCachedInStockPhonesForBilling(tenantId: string) {
     itemType: u.itemType,
     purchaseCostPaise: u.purchaseCostPaise.toString(),
     refurbCostPaise: u.refurbCostPaise.toString(),
+    salePricePaise: u.salePricePaise !== null ? u.salePricePaise.toString() : null,
     itemMaster: {
       name: u.itemMaster.name,
       defaultSalePaise:

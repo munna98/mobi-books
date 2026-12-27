@@ -28,6 +28,7 @@ export async function GET(req: NextRequest) {
           itemType: true,
           purchaseCostPaise: true,
           refurbCostPaise: true,
+          salePricePaise: true,
           itemMaster: {
             select: {
               name: true,

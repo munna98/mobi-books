@@ -25,6 +25,7 @@ interface Item {
   name: string;
   itemType: string;
   gstRateBps: number;
+  defaultSalePaise?: string | null;
 }
 
 interface Party {
@@ -45,6 +46,7 @@ interface SupplierLine {
   itemMasterId: string;
   quantity: string;
   unitPriceRupees: string;
+  salePriceRupees: string;
   imei: string;
   color: string;
 }
@@ -54,6 +56,7 @@ interface WalkInPhoneLine {
   imei: string;
   color: string;
   purchaseCostRupees: string;
+  salePriceRupees: string;
   conditionNotes: string;
 }
 
@@ -93,13 +96,14 @@ export function NewPurchaseClient({
   );
   const [referenceNo, setReferenceNo] = useState("");
   const [lines, setLines] = useState<SupplierLine[]>([
-    { itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "", color: "" },
+    { itemMasterId: "", quantity: "1", unitPriceRupees: "", salePriceRupees: "", imei: "", color: "" },
   ]);
 
   // Bulk IMEI paste helper (Supplier tab)
   const [showBulkSupplier, setShowBulkSupplier] = useState(false);
   const [bulkItemMasterId, setBulkItemMasterId] = useState("");
   const [bulkUnitPrice, setBulkUnitPrice] = useState("");
+  const [bulkSalePrice, setBulkSalePrice] = useState("");
   const [bulkImeisText, setBulkImeisText] = useState("");
 
   // Walk-in Used Phone (single or bulk lot)
@@ -111,6 +115,7 @@ export function NewPurchaseClient({
         imei: "",
         color: "",
         purchaseCostRupees: "",
+        salePriceRupees: "",
         conditionNotes: "",
       },
     ];
@@ -139,10 +144,11 @@ export function NewPurchaseClient({
     setSourceId("");
     setPaymentMode("CREDIT");
     setReferenceNo("");
-    setLines([{ itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "", color: "" }]);
+    setLines([{ itemMasterId: "", quantity: "1", unitPriceRupees: "", salePriceRupees: "", imei: "", color: "" }]);
     setShowBulkSupplier(false);
     setBulkItemMasterId("");
     setBulkUnitPrice("");
+    setBulkSalePrice("");
     setBulkImeisText("");
     const firstUsed = availableItems.find((i) => i.itemType === "USED_PHONE");
     setWalkInPhones([
@@ -151,6 +157,7 @@ export function NewPurchaseClient({
         imei: "",
         color: "",
         purchaseCostRupees: "",
+        salePriceRupees: "",
         conditionNotes: "",
       },
     ]);
@@ -203,17 +210,19 @@ export function NewPurchaseClient({
               setIdProofNumber(v.walkInSeller.idProofNumber ?? "");
               setSellerAddress(v.walkInSeller.sellerAddress ?? "");
               setDeclarationSigned(Boolean(v.walkInSeller.declarationSigned));
-              const unitMap = new Map<string, { color?: string | null; conditionNotes?: string | null }>(
-                (v.purchasedPhones ?? []).map((u: { imei: string; color?: string | null; conditionNotes?: string | null }) => [u.imei, u])
+              const unitMap = new Map<string, { color?: string | null; conditionNotes?: string | null; salePricePaise?: string | null }>(
+                (v.purchasedPhones ?? []).map((u: { imei: string; color?: string | null; conditionNotes?: string | null; salePricePaise?: string | null }) => [u.imei, u])
               );
               const loadedPhones: WalkInPhoneLine[] = (v.purchaseLines ?? []).map(
-                (pl: { itemMasterId: string; imei?: string | null; unitPricePaise: string }) => {
+                (pl: { itemMasterId: string; imei?: string | null; unitPricePaise: string; salePricePaise?: string | null }) => {
                   const u = pl.imei ? unitMap.get(pl.imei) : undefined;
+                  const salePaise = pl.salePricePaise ?? u?.salePricePaise;
                   return {
                     itemMasterId: pl.itemMasterId,
                     imei: pl.imei ?? "",
                     color: u?.color ?? "",
                     purchaseCostRupees: (Number(pl.unitPricePaise) / 100).toFixed(2),
+                    salePriceRupees: salePaise ? (Number(salePaise) / 100).toFixed(2) : "",
                     conditionNotes: u?.conditionNotes ?? "",
                   };
                 }
@@ -238,16 +247,18 @@ export function NewPurchaseClient({
               } else {
                 setPaymentMode("CREDIT");
               }
-              const unitMap = new Map<string, { color?: string | null }>(
-                (v.purchasedPhones ?? []).map((u: { imei: string; color?: string | null }) => [u.imei, u])
+              const unitMap = new Map<string, { color?: string | null; salePricePaise?: string | null }>(
+                (v.purchasedPhones ?? []).map((u: { imei: string; color?: string | null; salePricePaise?: string | null }) => [u.imei, u])
               );
               const loadedLines: SupplierLine[] = (v.purchaseLines ?? []).map(
-                (pl: { itemMasterId: string; quantity: number; unitPricePaise: string; imei?: string | null }) => {
+                (pl: { itemMasterId: string; quantity: number; unitPricePaise: string; salePricePaise?: string | null; imei?: string | null }) => {
                   const u = pl.imei ? unitMap.get(pl.imei) : undefined;
+                  const salePaise = pl.salePricePaise ?? u?.salePricePaise;
                   return {
                     itemMasterId: pl.itemMasterId,
                     quantity: String(pl.quantity),
                     unitPriceRupees: (Number(pl.unitPricePaise) / 100).toFixed(2),
+                    salePriceRupees: salePaise ? (Number(salePaise) / 100).toFixed(2) : "",
                     imei: pl.imei ?? "",
                     color: u?.color ?? "",
                   };
@@ -286,6 +297,7 @@ export function NewPurchaseClient({
             imei: "",
             color: "",
             purchaseCostRupees: "",
+            salePriceRupees: "",
             conditionNotes: "",
           },
         ]);
@@ -319,7 +331,7 @@ export function NewPurchaseClient({
         setVoucherDate(v.voucherDate.slice(0, 10));
         setReferenceNo(v.referenceNo ?? "");
 
-        const phoneMap = new Map<string, { color?: string | null; conditionNotes?: string | null }>();
+        const phoneMap = new Map<string, { color?: string | null; conditionNotes?: string | null; salePricePaise?: string | null }>();
         for (const p of v.purchasedPhones ?? []) {
           phoneMap.set(p.imei, p);
         }
@@ -347,13 +359,16 @@ export function NewPurchaseClient({
                   itemMaster: { id: string };
                   imei: string | null;
                   unitPricePaise: string;
+                  salePricePaise?: string | null;
                 }) => {
                   const unit = pl.imei ? phoneMap.get(pl.imei) : undefined;
+                  const salePaise = pl.salePricePaise ?? unit?.salePricePaise;
                   return {
                     itemMasterId: pl.itemMaster.id,
                     imei: pl.imei ?? "",
                     color: unit?.color ?? "",
                     purchaseCostRupees: (Number(pl.unitPricePaise) / 100).toFixed(2),
+                    salePriceRupees: salePaise ? (Number(salePaise) / 100).toFixed(2) : "",
                     conditionNotes: unit?.conditionNotes ?? "",
                   };
                 }
@@ -381,13 +396,16 @@ export function NewPurchaseClient({
                   itemMaster: { id: string };
                   quantity: number;
                   unitPricePaise: string;
+                  salePricePaise?: string | null;
                   imei: string | null;
                 }) => {
                   const unit = pl.imei ? phoneMap.get(pl.imei) : undefined;
+                  const salePaise = pl.salePricePaise ?? unit?.salePricePaise;
                   return {
                     itemMasterId: pl.itemMaster.id,
                     quantity: String(pl.quantity),
                     unitPriceRupees: (Number(pl.unitPricePaise) / 100).toFixed(2),
+                    salePriceRupees: salePaise ? (Number(salePaise) / 100).toFixed(2) : "",
                     imei: pl.imei ?? "",
                     color: unit?.color ?? "",
                   };
@@ -442,6 +460,7 @@ export function NewPurchaseClient({
       itemMasterId: bulkItemMasterId,
       quantity: "1",
       unitPriceRupees: bulkUnitPrice,
+      salePriceRupees: bulkSalePrice,
       imei,
       color: "",
     }));
@@ -450,6 +469,7 @@ export function NewPurchaseClient({
       const cleaned = prev.filter((l) => l.itemMasterId || l.imei || l.unitPriceRupees);
       return [...cleaned, ...newRows];
     });
+    setBulkSalePrice("");
     setBulkImeisText("");
     setShowBulkSupplier(false);
   }
@@ -474,6 +494,7 @@ export function NewPurchaseClient({
           itemMasterId: created.id,
           quantity: "1",
           unitPriceRupees: "",
+          salePriceRupees: "",
           imei: "",
           color: "",
         },
@@ -502,6 +523,7 @@ export function NewPurchaseClient({
           imei: "",
           color: "",
           purchaseCostRupees: "",
+          salePriceRupees: "",
           conditionNotes: "",
         },
       ];
@@ -549,7 +571,7 @@ export function NewPurchaseClient({
         setSuccessMsg(`Posted ${data.voucher.voucherNumber} and updated stock.`);
         toast.success(`Posted ${data.voucher.voucherNumber}`, "Stock updated.");
         setReferenceNo("");
-        setLines([{ itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "", color: "" }]);
+        setLines([{ itemMasterId: "", quantity: "1", unitPriceRupees: "", salePriceRupees: "", imei: "", color: "" }]);
       }
     } finally {
       setSubmitting(false);
@@ -598,7 +620,7 @@ export function NewPurchaseClient({
         toast.success(`Posted ${data.voucher.voucherNumber}`, "Added to stock.");
         const defaultUsedId = usedPhoneItems[0]?.id ?? "";
         setWalkInPhones([
-          { itemMasterId: defaultUsedId, imei: "", color: "", purchaseCostRupees: "", conditionNotes: "" },
+          { itemMasterId: defaultUsedId, imei: "", color: "", purchaseCostRupees: "", salePriceRupees: "", conditionNotes: "" },
         ]);
         setSellerName("");
         setSellerPhone("");
@@ -834,7 +856,7 @@ export function NewPurchaseClient({
                     <div className="text-xs font-semibold text-sky-900">
                       Paste multiple IMEIs (one per line or comma-separated) for one model &amp; rate
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                       <SearchableSelect
                         className="h-9 bg-background"
                         value={bulkItemMasterId}
@@ -852,9 +874,18 @@ export function NewPurchaseClient({
                         step="0.01"
                         min="0.01"
                         className="h-9 bg-background"
-                        placeholder="Unit Price per Phone (₹)"
+                        placeholder="Buy Rate per Phone (₹)"
                         value={bulkUnitPrice}
                         onChange={(e) => setBulkUnitPrice(e.target.value)}
+                      />
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        className="h-9 bg-background"
+                        placeholder="Sales Rate (₹, optional)"
+                        value={bulkSalePrice}
+                        onChange={(e) => setBulkSalePrice(e.target.value)}
                       />
                     </div>
                     <Textarea
@@ -922,7 +953,7 @@ export function NewPurchaseClient({
                           required
                         />
                       </div>
-                      <div className="md:col-span-3">
+                      <div className="md:col-span-2">
                         <Label className="text-xs">
                           {isPhone ? "IMEI (Required)" : "IMEI (N/A)"}
                         </Label>
@@ -954,7 +985,7 @@ export function NewPurchaseClient({
                           )}
                         </div>
                       </div>
-                      <div className="md:col-span-2">
+                      <div className="md:col-span-1">
                         <Label className="text-xs">Color</Label>
                         <Input
                           className="h-9"
@@ -1012,6 +1043,30 @@ export function NewPurchaseClient({
                           required
                         />
                       </div>
+                      <div className="md:col-span-2">
+                        <Label className="text-xs">Sales Rate (₹)</Label>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          className="h-9"
+                          placeholder={
+                            selected?.defaultSalePaise
+                              ? (Number(selected.defaultSalePaise) / 100).toFixed(0)
+                              : "Optional"
+                          }
+                          value={line.salePriceRupees}
+                          onChange={(e) =>
+                            setLines((prev) =>
+                              prev.map((l, i) =>
+                                i === idx
+                                  ? { ...l, salePriceRupees: e.target.value }
+                                  : l
+                              )
+                            )
+                          }
+                        />
+                      </div>
                       <div className="md:col-span-1">
                         <Button
                           type="button"
@@ -1035,7 +1090,7 @@ export function NewPurchaseClient({
                   onClick={() =>
                     setLines((prev) => [
                       ...prev,
-                      { itemMasterId: "", quantity: "1", unitPriceRupees: "", imei: "", color: "" },
+                      { itemMasterId: "", quantity: "1", unitPriceRupees: "", salePriceRupees: "", imei: "", color: "" },
                     ])
                   }
                 >
@@ -1197,7 +1252,7 @@ export function NewPurchaseClient({
                         required
                       />
                     </div>
-                    <div className="md:col-span-3">
+                    <div className="md:col-span-2">
                       <Label className="text-xs">IMEI</Label>
                       <div className="flex gap-1.5 items-center">
                         <Input
@@ -1224,12 +1279,12 @@ export function NewPurchaseClient({
                         />
                       </div>
                     </div>
-                    <div className="md:col-span-2">
+                    <div className="md:col-span-1">
                       <Label className="text-xs">Color</Label>
                       <Input
                         className="h-9"
                         value={p.color}
-                        placeholder="e.g. Black"
+                        placeholder="Black"
                         onChange={(e) =>
                           setWalkInPhones((prev) =>
                             prev.map((x, i) =>
@@ -1257,6 +1312,26 @@ export function NewPurchaseClient({
                           )
                         }
                         required
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <Label className="text-xs">Sales Rate (₹)</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="1"
+                        className="h-9"
+                        placeholder="Optional"
+                        value={p.salePriceRupees}
+                        onChange={(e) =>
+                          setWalkInPhones((prev) =>
+                            prev.map((x, i) =>
+                              i === idx
+                                ? { ...x, salePriceRupees: e.target.value }
+                                : x
+                            )
+                          )
+                        }
                       />
                     </div>
                     <div className="md:col-span-1">
@@ -1301,6 +1376,7 @@ export function NewPurchaseClient({
                         imei: "",
                         color: "",
                         purchaseCostRupees: "",
+                        salePriceRupees: "",
                         conditionNotes: "",
                       },
                     ])

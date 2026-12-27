@@ -9,6 +9,7 @@ export interface SupplierPurchaseLineInput {
   itemMasterId: string;
   quantity: number;
   unitPricePaise: bigint; // Taxable base per unit
+  salePricePaise?: bigint;
   imei?: string;
   imei2?: string;
   color?: string;
@@ -31,6 +32,7 @@ export interface WalkInUsedPhoneLine {
   imei2?: string;
   color?: string;
   purchaseCostPaise: bigint;
+  salePricePaise?: bigint;
   conditionNotes?: string;
 }
 
@@ -43,6 +45,7 @@ export interface WalkInUsedPhoneInput {
   imei2?: string;
   color?: string;
   purchaseCostPaise?: bigint;
+  salePricePaise?: bigint;
   conditionNotes?: string;
   // Bulk lot field
   phones?: WalkInUsedPhoneLine[];
@@ -159,6 +162,7 @@ export async function postSupplierPurchase(
       description: string;
       quantity: number;
       unitPricePaise: bigint;
+      salePricePaise: bigint | null;
       taxablePaise: bigint;
       taxSlabId: string | null;
       gstRateBps: number;
@@ -187,6 +191,9 @@ export async function postSupplierPurchase(
       }
       if (line.unitPricePaise <= 0n) {
         throw new Error("Unit price must be greater than zero.");
+      }
+      if (line.salePricePaise !== undefined && line.salePricePaise <= 0n) {
+        throw new Error("Sales rate must be greater than zero.");
       }
       if (item.itemType === "NEW_PHONE" || item.itemType === "USED_PHONE") {
         if (!line.imei || !line.imei.trim()) {
@@ -228,6 +235,7 @@ export async function postSupplierPurchase(
         description: item.name,
         quantity: line.quantity,
         unitPricePaise: line.unitPricePaise,
+        salePricePaise: line.salePricePaise ?? null,
         taxablePaise,
         taxSlabId: !tenantConfig.isGstRegistered
           ? null
@@ -332,6 +340,7 @@ export async function postSupplierPurchase(
         description: pl.description,
         quantity: pl.quantity,
         unitPricePaise: pl.unitPricePaise,
+        salePricePaise: pl.salePricePaise,
         taxablePaise: pl.taxablePaise,
         taxSlabId: pl.taxSlabId,
         gstRateBps: pl.gstRateBps,
@@ -372,13 +381,18 @@ export async function postSupplierPurchase(
           itemType: pl.itemType,
           status: "IN_STOCK",
           purchaseCostPaise: pl.unitPricePaise,
+          salePricePaise: pl.salePricePaise,
           purchaseVoucherId: voucher.id,
         })),
       });
 
+      const newPhoneDefaultSaleUpdates = new Map<string, bigint>();
       for (let i = 0; i < phoneLines.length; i++) {
         const pl = phoneLines[i];
         const unit = createdUnits[i];
+        if (pl.itemType === "NEW_PHONE" && pl.salePricePaise !== null) {
+          newPhoneDefaultSaleUpdates.set(pl.itemMasterId, pl.salePricePaise);
+        }
         stockMovements.push({
           tenantId: input.tenantId,
           voucherId: voucher.id,
@@ -390,16 +404,28 @@ export async function postSupplierPurchase(
           totalCostPaise: pl.taxablePaise,
         });
       }
+
+      if (newPhoneDefaultSaleUpdates.size > 0) {
+        await Promise.all(
+          Array.from(newPhoneDefaultSaleUpdates.entries()).map(([itemId, salePaise]) =>
+            tx.itemMaster.update({
+              where: { id: itemId },
+              data: { defaultSalePaise: salePaise },
+            })
+          )
+        );
+      }
     }
 
     if (accessoryLines.length > 0) {
       const accessoryUpdates = new Map<
         string,
-        { stockQty: number; addedQty: number; avgCostPaise: bigint }
+        { stockQty: number; addedQty: number; avgCostPaise: bigint; defaultSalePaise?: bigint }
       >();
 
       for (const pl of accessoryLines) {
-        const base = accessoryUpdates.get(pl.itemMasterId) ?? {
+        const prevUpd = accessoryUpdates.get(pl.itemMasterId);
+        const base = prevUpd ?? {
           stockQty: itemMap.get(pl.itemMasterId)!.stockQty,
           addedQty: 0,
           avgCostPaise: itemMap.get(pl.itemMasterId)!.avgCostPaise,
@@ -411,6 +437,8 @@ export async function postSupplierPurchase(
           stockQty: newQty,
           addedQty: base.addedQty + pl.quantity,
           avgCostPaise: newAvg,
+          defaultSalePaise:
+            pl.salePricePaise !== null ? pl.salePricePaise : prevUpd?.defaultSalePaise,
         });
 
         stockMovements.push({
@@ -431,6 +459,9 @@ export async function postSupplierPurchase(
             data: {
               stockQty: { increment: upd.addedQty },
               avgCostPaise: upd.avgCostPaise,
+              ...(upd.defaultSalePaise !== undefined
+                ? { defaultSalePaise: upd.defaultSalePaise }
+                : {}),
             },
           })
         )
@@ -470,6 +501,7 @@ export async function postWalkInUsedPhonePurchase(
             imei2: input.imei2,
             color: input.color,
             purchaseCostPaise: input.purchaseCostPaise,
+            salePricePaise: input.salePricePaise,
             conditionNotes: input.conditionNotes,
           },
         ]
@@ -484,6 +516,9 @@ export async function postWalkInUsedPhonePurchase(
     if (!p.imei.trim()) throw new Error("IMEI is required for every used phone.");
     if (p.purchaseCostPaise <= 0n) {
       throw new Error("Purchase cost must be greater than zero for every phone.");
+    }
+    if (p.salePricePaise !== undefined && p.salePricePaise <= 0n) {
+      throw new Error("Sales rate must be greater than zero for every phone.");
     }
     totalCostPaise += p.purchaseCostPaise;
   }
@@ -560,6 +595,7 @@ export async function postWalkInUsedPhonePurchase(
           description: item.name,
           quantity: 1,
           unitPricePaise: p.purchaseCostPaise,
+          salePricePaise: p.salePricePaise ?? null,
           taxablePaise: p.purchaseCostPaise,
           gstRateBps: 0,
           cgstPaise: 0n,
@@ -581,6 +617,7 @@ export async function postWalkInUsedPhonePurchase(
         itemType: "USED_PHONE",
         status: "IN_STOCK",
         purchaseCostPaise: p.purchaseCostPaise,
+        salePricePaise: p.salePricePaise ?? null,
         purchaseVoucherId: voucher.id,
         conditionNotes: p.conditionNotes?.trim() || null,
       })),
@@ -1001,6 +1038,7 @@ export async function updateSupplierPurchase(
       description: string;
       quantity: number;
       unitPricePaise: bigint;
+      salePricePaise: bigint | null;
       taxablePaise: bigint;
       taxSlabId: string | null;
       gstRateBps: number;
@@ -1032,6 +1070,9 @@ export async function updateSupplierPurchase(
       }
       if (line.unitPricePaise <= 0n) {
         throw new Error("Unit price must be greater than zero.");
+      }
+      if (line.salePricePaise !== undefined && line.salePricePaise <= 0n) {
+        throw new Error("Sales rate must be greater than zero.");
       }
       if (item.itemType === "NEW_PHONE" || item.itemType === "USED_PHONE") {
         if (!line.imei || !line.imei.trim()) {
@@ -1077,6 +1118,7 @@ export async function updateSupplierPurchase(
         description: item.name,
         quantity: line.quantity,
         unitPricePaise: line.unitPricePaise,
+        salePricePaise: line.salePricePaise ?? null,
         taxablePaise,
         taxSlabId: !tenantConfig.isGstRegistered
           ? null
@@ -1179,6 +1221,7 @@ export async function updateSupplierPurchase(
           description: pl.description,
           quantity: pl.quantity,
           unitPricePaise: pl.unitPricePaise,
+          salePricePaise: pl.salePricePaise,
           taxablePaise: pl.taxablePaise,
           taxSlabId: pl.taxSlabId,
           gstRateBps: pl.gstRateBps,
@@ -1198,6 +1241,7 @@ export async function updateSupplierPurchase(
               data: {
                 imei2: pl.imei2 ?? null,
                 color: pl.color || null,
+                salePricePaise: pl.salePricePaise,
               },
             })
           : await tx.phoneUnit.create({
@@ -1210,9 +1254,16 @@ export async function updateSupplierPurchase(
                 itemType: pl.itemType,
                 status: "IN_STOCK",
                 purchaseCostPaise: pl.unitPricePaise,
+                salePricePaise: pl.salePricePaise,
                 purchaseVoucherId: voucher.id,
               },
             });
+        if (pl.itemType === "NEW_PHONE" && pl.salePricePaise !== null) {
+          await tx.itemMaster.update({
+            where: { id: pl.itemMasterId },
+            data: { defaultSalePaise: pl.salePricePaise },
+          });
+        }
         await tx.stockMovement.create({
           data: {
             tenantId: input.tenantId,
@@ -1239,6 +1290,7 @@ export async function updateSupplierPurchase(
           data: {
             stockQty: { increment: pl.quantity },
             avgCostPaise: newAvg,
+            ...(pl.salePricePaise !== null ? { defaultSalePaise: pl.salePricePaise } : {}),
           },
         });
         await tx.stockMovement.create({
@@ -1285,6 +1337,7 @@ export async function updateWalkInUsedPhonePurchase(
             imei2: input.imei2,
             color: input.color,
             purchaseCostPaise: input.purchaseCostPaise,
+            salePricePaise: input.salePricePaise,
             conditionNotes: input.conditionNotes,
           },
         ]
@@ -1300,6 +1353,9 @@ export async function updateWalkInUsedPhonePurchase(
     if (!p.imei.trim()) throw new Error("IMEI is required for every used phone.");
     if (p.purchaseCostPaise <= 0n) {
       throw new Error("Purchase cost must be greater than zero for every phone.");
+    }
+    if (p.salePricePaise !== undefined && p.salePricePaise <= 0n) {
+      throw new Error("Sales rate must be greater than zero for every phone.");
     }
     totalCostPaise += p.purchaseCostPaise;
     newPhonesByImei.set(p.imei.trim(), {
@@ -1388,6 +1444,7 @@ export async function updateWalkInUsedPhonePurchase(
           description: item.name,
           quantity: 1,
           unitPricePaise: p.purchaseCostPaise,
+          salePricePaise: p.salePricePaise ?? null,
           taxablePaise: p.purchaseCostPaise,
           gstRateBps: 0,
           cgstPaise: 0n,
@@ -1405,6 +1462,7 @@ export async function updateWalkInUsedPhonePurchase(
             data: {
               imei2: p.imei2?.trim() || null,
               color: p.color?.trim() || null,
+              salePricePaise: p.salePricePaise ?? null,
               conditionNotes: p.conditionNotes?.trim() || null,
             },
           })
@@ -1418,6 +1476,7 @@ export async function updateWalkInUsedPhonePurchase(
               itemType: "USED_PHONE",
               status: "IN_STOCK",
               purchaseCostPaise: p.purchaseCostPaise,
+              salePricePaise: p.salePricePaise ?? null,
               purchaseVoucherId: voucher.id,
               conditionNotes: p.conditionNotes?.trim() || null,
             },

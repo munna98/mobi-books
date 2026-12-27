@@ -32,6 +32,10 @@ export async function POST(req: NextRequest) {
             imei2: p.imei2 ? String(p.imei2) : undefined,
             color: p.color ? String(p.color) : undefined,
             purchaseCostPaise: rupeesToPaise(String(p.purchaseCostRupees ?? "0")),
+            salePricePaise:
+              p.salePriceRupees && String(p.salePriceRupees).trim() !== ""
+                ? rupeesToPaise(String(p.salePriceRupees))
+                : undefined,
             conditionNotes: p.conditionNotes ? String(p.conditionNotes) : undefined,
           }))
         : undefined;
@@ -47,6 +51,10 @@ export async function POST(req: NextRequest) {
         purchaseCostPaise: body.purchaseCostRupees
           ? rupeesToPaise(String(body.purchaseCostRupees))
           : undefined,
+        salePricePaise:
+          body.salePriceRupees && String(body.salePriceRupees).trim() !== ""
+            ? rupeesToPaise(String(body.salePriceRupees))
+            : undefined,
         paymentAccountId: String(body.paymentAccountId ?? ""),
         sellerName: String(body.sellerName ?? ""),
         sellerPhone: String(body.sellerPhone ?? ""),
@@ -61,6 +69,7 @@ export async function POST(req: NextRequest) {
         "dashboard",
         "reports",
         "items",
+        "items-catalog",
         "stock-imeis",
       ]);
       return jsonOk({ voucher }, 201);
@@ -71,6 +80,10 @@ export async function POST(req: NextRequest) {
       itemMasterId: String(l.itemMasterId ?? ""),
       quantity: Number(l.quantity ?? 1),
       unitPricePaise: rupeesToPaise(String(l.unitPriceRupees ?? "0")),
+      salePricePaise:
+        l.salePriceRupees && String(l.salePriceRupees).trim() !== ""
+          ? rupeesToPaise(String(l.salePriceRupees))
+          : undefined,
       imei: l.imei ? String(l.imei) : undefined,
       imei2: l.imei2 ? String(l.imei2) : undefined,
       color: l.color ? String(l.color) : undefined,
@@ -92,6 +105,7 @@ export async function POST(req: NextRequest) {
       "dashboard",
       "reports",
       "items",
+      "items-catalog",
       "stock-imeis",
     ]);
     return jsonOk({ voucher }, 201);

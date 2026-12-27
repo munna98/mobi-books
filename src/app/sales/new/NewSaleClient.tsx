@@ -37,6 +37,7 @@ interface InStockPhone {
   itemType: string;
   purchaseCostPaise: string;
   refurbCostPaise: string;
+  salePricePaise?: string | null;
   itemMaster: { name: string; defaultSalePaise: string | null };
 }
 
@@ -274,6 +275,7 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
               itemType: string;
               purchaseCostPaise: string;
               refurbCostPaise: string;
+              salePricePaise?: string | null;
               itemMaster: { name: string; defaultSalePaise?: string | null };
             }) => ({
               id: sp.id,
@@ -283,6 +285,7 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
               itemType: sp.itemType,
               purchaseCostPaise: sp.purchaseCostPaise ?? "0",
               refurbCostPaise: sp.refurbCostPaise ?? "0",
+              salePricePaise: sp.salePricePaise ?? null,
               itemMaster: {
                 name: sp.itemMaster.name,
                 defaultSalePaise: sp.itemMaster.defaultSalePaise ?? null,
@@ -418,8 +421,9 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
       );
       return;
     }
-    const price = unit.itemMaster.defaultSalePaise
-      ? (Number(unit.itemMaster.defaultSalePaise) / 100).toFixed(2)
+    const effectiveSalePaise = unit.salePricePaise ?? unit.itemMaster.defaultSalePaise;
+    const price = effectiveSalePaise
+      ? (Number(effectiveSalePaise) / 100).toFixed(2)
       : "";
     setLines((prev) => {
       const emptyIdx = prev.findIndex((l) => !l.itemMasterId && !l.imei);
@@ -807,13 +811,22 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
                       <SearchableSelect
                         className="h-10 font-mono"
                         value={line.imei}
-                        onValueChange={(val) =>
+                        onValueChange={(val) => {
+                          const unit = matchingImeis.find((u) => u.imei === val);
+                          const unitSalePaise = unit?.salePricePaise;
+                          const fallbackPaise = unit?.itemMaster.defaultSalePaise;
                           setLines((prev) =>
-                            prev.map((l, i) =>
-                              i === idx ? { ...l, imei: val } : l
-                            )
-                          )
-                        }
+                            prev.map((l, i) => {
+                              if (i !== idx) return l;
+                              const nextPrice = unitSalePaise
+                                ? (Number(unitSalePaise) / 100).toFixed(2)
+                                : !l.unitPriceRupees && fallbackPaise
+                                  ? (Number(fallbackPaise) / 100).toFixed(2)
+                                  : l.unitPriceRupees;
+                              return { ...l, imei: val, unitPriceRupees: nextPrice };
+                            })
+                          );
+                        }}
                         placeholder={inStockPhonesLoading ? "Loading IMEIs..." : "-- Pick IMEI --"}
                         searchPlaceholder="Search IMEI..."
                         emptyMessage={
@@ -826,7 +839,11 @@ export function NewSaleClient({ initialData }: { initialData?: NewSaleInitialDat
                           label: `${u.imei}${u.color ? ` · ${u.color}` : ""} (Cost ₹${(
                             (Number(u.purchaseCostPaise) + Number(u.refurbCostPaise)) /
                             100
-                          ).toFixed(0)})`,
+                          ).toFixed(0)}${
+                            u.salePricePaise
+                              ? ` · Sale ₹${(Number(u.salePricePaise) / 100).toFixed(0)}`
+                              : ""
+                          })`,
                           keywords: `${u.imei} ${u.color ?? ""}`,
                         }))}
                         required

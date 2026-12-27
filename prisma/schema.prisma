@@ -359,6 +359,7 @@ model PhoneUnit {
   status            ImeiStatus @default(IN_STOCK)
   purchaseCostPaise BigInt
   refurbCostPaise   BigInt     @default(0)
+  salePricePaise    BigInt?
   purchaseVoucherId String
   saleVoucherId     String?
   conditionNotes    String?
@@ -391,6 +392,7 @@ model PurchaseLine {
   description    String
   quantity       Int
   unitPricePaise BigInt
+  salePricePaise BigInt?
   taxablePaise   BigInt
   taxSlabId      String?
   gstRateBps     Int
