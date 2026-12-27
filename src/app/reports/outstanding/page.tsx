@@ -74,6 +74,14 @@ interface OutstandingReportData {
     receivables: OutstandingRow[];
     payables: OutstandingRow[];
     partyWise: PartyWiseRow[];
+    partySummary?: {
+      customerReceivablePaise: string;
+      customerReceivableCount: number;
+      customerAdvancePaise: string;
+      supplierPayablePaise: string;
+      supplierPayableCount: number;
+      supplierAdvancePaise: string;
+    };
   };
 }
 
@@ -96,19 +104,65 @@ export default function OutstandingReportPage() {
   const partyRows = useMemo(() => data?.outstanding.partyWise ?? [], [data]);
 
   const partySummary = useMemo(() => {
-    let totalReceivable = 0n;
-    let totalPayable = 0n;
+    const s = data?.outstanding.partySummary;
+    if (s) {
+      const custRecv = BigInt(s.customerReceivablePaise);
+      const suppPay = BigInt(s.supplierPayablePaise);
+      const custAdv = BigInt(s.customerAdvancePaise);
+      const suppAdv = BigInt(s.supplierAdvancePaise);
+      return {
+        customerReceivable: custRecv,
+        customerReceivableCount: s.customerReceivableCount,
+        customerAdvance: custAdv,
+        supplierPayable: suppPay,
+        supplierPayableCount: s.supplierPayableCount,
+        supplierAdvance: suppAdv,
+        net: custRecv + suppAdv - suppPay - custAdv,
+      };
+    }
+    let customerReceivable = 0n;
+    let customerReceivableCount = 0;
+    let customerAdvance = 0n;
+    let supplierPayable = 0n;
+    let supplierPayableCount = 0;
+    let supplierAdvance = 0n;
     for (const p of partyRows) {
       const net = BigInt(p.netBalancePaise);
-      if (net > 0n) totalReceivable += net;
-      else if (net < 0n) totalPayable += -net;
+      if (net === 0n) continue;
+      if (p.partyType === "CUSTOMER") {
+        if (net > 0n) {
+          customerReceivable += net;
+          customerReceivableCount += 1;
+        } else {
+          customerAdvance += -net;
+        }
+      } else if (p.partyType === "SUPPLIER") {
+        if (net < 0n) {
+          supplierPayable += -net;
+          supplierPayableCount += 1;
+        } else {
+          supplierAdvance += net;
+        }
+      } else if (p.partyType === "CUSTOMER_SUPPLIER") {
+        if (net > 0n) {
+          customerReceivable += net;
+          customerReceivableCount += 1;
+        } else {
+          supplierPayable += -net;
+          supplierPayableCount += 1;
+        }
+      }
     }
     return {
-      totalReceivable,
-      totalPayable,
-      net: totalReceivable - totalPayable,
+      customerReceivable,
+      customerReceivableCount,
+      customerAdvance,
+      supplierPayable,
+      supplierPayableCount,
+      supplierAdvance,
+      net: customerReceivable + supplierAdvance - supplierPayable - customerAdvance,
     };
-  }, [partyRows]);
+  }, [data, partyRows]);
 
   const filteredParties = useMemo(() => {
     const q = partySearch.trim().toLowerCase();
@@ -303,31 +357,47 @@ export default function OutstandingReportPage() {
                 <Card>
                   <CardHeader className="pb-1">
                     <CardTitle className="text-xs font-medium text-muted-foreground">
-                      Total Receivable (Dr)
+                      Customer Receivables ({partySummary.customerReceivableCount})
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="text-xl font-bold text-emerald-700 dark:text-emerald-400">
-                    {fmtPaise(partySummary.totalReceivable.toString())}
+                  <CardContent>
+                    <div className="text-xl font-bold text-emerald-700 dark:text-emerald-400">
+                      {fmtPaise(partySummary.customerReceivable.toString())}
+                    </div>
+                    {partySummary.supplierAdvance > 0n && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Supplier Advances (Dr): {fmtPaise(partySummary.supplierAdvance.toString())}
+                      </p>
+                    )}
                   </CardContent>
                 </Card>
                 <Card>
                   <CardHeader className="pb-1">
                     <CardTitle className="text-xs font-medium text-muted-foreground">
-                      Total Payable (Cr)
+                      Supplier Payables ({partySummary.supplierPayableCount})
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="text-xl font-bold text-amber-700 dark:text-amber-400">
-                    {fmtPaise(partySummary.totalPayable.toString())}
+                  <CardContent>
+                    <div className="text-xl font-bold text-amber-700 dark:text-amber-400">
+                      {fmtPaise(partySummary.supplierPayable.toString())}
+                    </div>
+                    {partySummary.customerAdvance > 0n && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Customer Advances (Cr): {fmtPaise(partySummary.customerAdvance.toString())}
+                      </p>
+                    )}
                   </CardContent>
                 </Card>
                 <Card>
                   <CardHeader className="pb-1">
                     <CardTitle className="text-xs font-medium text-muted-foreground">
-                      Net Position
+                      Net Party Position
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="text-xl font-bold">
-                    {fmtBalance(partySummary.net.toString())}
+                  <CardContent>
+                    <div className="text-xl font-bold">
+                      {fmtBalance(partySummary.net.toString())}
+                    </div>
                   </CardContent>
                 </Card>
               </div>

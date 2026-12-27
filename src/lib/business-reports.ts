@@ -497,7 +497,61 @@ export async function getOutstandingReport(
     };
   });
 
-  return { receivables, payables, partyWise };
+  const partySummary = summarizePartyWiseOutstanding(partyWise);
+
+  return { receivables, payables, partyWise, partySummary };
+}
+
+export function summarizePartyWiseOutstanding(
+  partyWise: Array<{
+    partyType: PartyType | string;
+    netBalancePaise: bigint | string;
+  }>
+) {
+  let customerReceivablePaise = 0n;
+  let customerReceivableCount = 0;
+  let customerAdvancePaise = 0n;
+  let supplierPayablePaise = 0n;
+  let supplierPayableCount = 0;
+  let supplierAdvancePaise = 0n;
+
+  for (const p of partyWise) {
+    const net = BigInt(p.netBalancePaise);
+    if (net === 0n) continue;
+
+    if (p.partyType === "CUSTOMER") {
+      if (net > 0n) {
+        customerReceivablePaise += net;
+        customerReceivableCount += 1;
+      } else {
+        customerAdvancePaise += -net;
+      }
+    } else if (p.partyType === "SUPPLIER") {
+      if (net < 0n) {
+        supplierPayablePaise += -net;
+        supplierPayableCount += 1;
+      } else {
+        supplierAdvancePaise += net;
+      }
+    } else if (p.partyType === "CUSTOMER_SUPPLIER") {
+      if (net > 0n) {
+        customerReceivablePaise += net;
+        customerReceivableCount += 1;
+      } else {
+        supplierPayablePaise += -net;
+        supplierPayableCount += 1;
+      }
+    }
+  }
+
+  return {
+    customerReceivablePaise,
+    customerReceivableCount,
+    customerAdvancePaise,
+    supplierPayablePaise,
+    supplierPayableCount,
+    supplierAdvancePaise,
+  };
 }
 
 export async function getPnlAndBalanceSheet(

@@ -84,14 +84,12 @@ export async function GET() {
       balancePaise: balanceByAccount.get(acc.id) ?? 0n,
     }));
 
-    const totalReceivablesPaise = outstanding.receivables.reduce(
-      (s, r) => s + r.pendingPaise,
-      0n
-    );
-    const totalPayablesPaise = outstanding.payables.reduce(
-      (s, r) => s + r.pendingPaise,
-      0n
-    );
+    const {
+      customerReceivablePaise: totalReceivablesPaise,
+      customerReceivableCount: receivablesCount,
+      supplierPayablePaise: totalPayablesPaise,
+      supplierPayableCount: payablesCount,
+    } = outstanding.partySummary;
 
     return jsonOk({
       date: todayStr,
@@ -100,9 +98,9 @@ export async function GET() {
       allTimeSales: salesBuckets.allTime,
       outstanding: {
         receivablesPaise: totalReceivablesPaise,
-        receivablesCount: outstanding.receivables.length,
+        receivablesCount,
         payablesPaise: totalPayablesPaise,
-        payablesCount: outstanding.payables.length,
+        payablesCount,
         emiPendingPaise: emiPending._sum.principalPaise ?? 0n,
         emiPendingCount: emiPending._count.id,
       },

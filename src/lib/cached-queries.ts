@@ -269,7 +269,19 @@ export async function getCachedHomeSnapshot(
     }),
     showOwnerSections
       ? getOutstandingReport(tenantId, today)
-      : Promise.resolve({ receivables: [], payables: [], partyWise: [] }),
+      : Promise.resolve({
+          receivables: [],
+          payables: [],
+          partyWise: [],
+          partySummary: {
+            customerReceivablePaise: 0n,
+            customerReceivableCount: 0,
+            customerAdvancePaise: 0n,
+            supplierPayablePaise: 0n,
+            supplierPayableCount: 0,
+            supplierAdvancePaise: 0n,
+          },
+        }),
     showOwnerSections
       ? Promise.all([
           prisma.staffMember.count({ where: { tenantId, isActive: true } }),
@@ -317,13 +329,17 @@ export async function getCachedHomeSnapshot(
     });
   }
 
-  const receivablesCount = showOwnerSections ? outstanding.receivables.length : 0;
+  const receivablesCount = showOwnerSections
+    ? outstanding.partySummary.customerReceivableCount
+    : 0;
   const receivablesPaise = showOwnerSections
-    ? outstanding.receivables.reduce((s, r) => s + r.pendingPaise, 0n)
+    ? outstanding.partySummary.customerReceivablePaise
     : 0n;
-  const payablesCount = showOwnerSections ? outstanding.payables.length : 0;
+  const payablesCount = showOwnerSections
+    ? outstanding.partySummary.supplierPayableCount
+    : 0;
   const payablesPaise = showOwnerSections
-    ? outstanding.payables.reduce((s, r) => s + r.pendingPaise, 0n)
+    ? outstanding.partySummary.supplierPayablePaise
     : 0n;
 
   const activeStaffCount = staffSummary ? staffSummary[0] : 0;
